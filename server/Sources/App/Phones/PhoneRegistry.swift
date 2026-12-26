@@ -8,6 +8,9 @@ actor PhoneRegistry {
         var summary: PhoneSummary?
     }
 
+    private static let maximumPhones = 50
+    private static let maximumDeviceNameLength = 60
+
     private struct Waiter {
         let phoneID: UUID
         let continuation: CheckedContinuation<CommandResult, Never>
@@ -17,17 +20,14 @@ actor PhoneRegistry {
     private var waiters: [Int: Waiter] = [:]
     private var downloads: [Int: UUID] = [:]
     private var lastCommandID = Int.random(in: 1...1_000_000_000)
-    private var revision = 0
 
     private let replyTimeout: Duration
-    private let publish: @Sendable (PanelEvent) async -> Void
+    private let publish: @Sendable (PanelEvent) -> Void
 
-    init(replyTimeout: Duration, publish: @escaping @Sendable (PanelEvent) async -> Void) {
+    init(replyTimeout: Duration, publish: @escaping @Sendable (PanelEvent) -> Void) {
         self.replyTimeout = replyTimeout
         self.publish = publish
     }
-
-    var snapshot: Snapshot<PhoneSummary> { Snapshot(revision: revision, items: summaries) }
 
     var summaries: [PhoneSummary] {
         phones.values
@@ -35,11 +35,14 @@ actor PhoneRegistry {
             .compactMap(\.summary)
     }
 
-    func connect(_ id: UUID, address: String, send: @escaping @Sendable (String) -> Void) {
+    func connect(_ id: UUID, address: String, send: @escaping @Sendable (String) -> Void) -> Bool {
+        guard phones.count < Self.maximumPhones else { return false }
+
         phones[id] = Phone(address: address, send: send)
+        return true
     }
 
-    func disconnect(_ id: UUID) async {
+    func disconnect(_ id: UUID) {
         guard phones.removeValue(forKey: id) != nil else { return }
 
         downloads = downloads.filter { $0.value != id }
@@ -48,14 +51,14 @@ actor PhoneRegistry {
             finish(commandID, with: .disconnected)
         }
 
-        await publishPhones()
+        publishPhones()
     }
 
-    func receive(_ text: String, from phoneID: UUID) async {
+    func receive(_ text: String, from phoneID: UUID) {
         guard let message = try? JSONDecoder().decode(PhoneMessage.self, from: Data(text.utf8)) else { return }
 
         if let state = message.state {
-            await update(phoneID, device: message.device, state: state)
+            update(phoneID, device: message.device, state: state)
         }
 
         guard let commandID = message.id, isAwaiting(commandID, from: phoneID) else { return }
@@ -65,9 +68,9 @@ actor PhoneRegistry {
             downloads[commandID] = phoneID
             finish(commandID, with: CommandResult(status: .downloading))
         case .ok, .state:
-            await complete(commandID, with: CommandResult(status: .ok), from: phoneID)
+            complete(commandID, with: CommandResult(status: .ok), from: phoneID)
         case .error:
-            await complete(commandID, with: CommandResult(status: .error, reason: message.reason), from: phoneID)
+            complete(commandID, with: CommandResult(status: .error, reason: message.reason), from: phoneID)
         case .hello:
             break
         }
@@ -112,26 +115,26 @@ actor PhoneRegistry {
         String(decoding: try JSONEncoder().encode(command), as: UTF8.self)
     }
 
-    private func update(_ phoneID: UUID, device: String?, state: PlayerState) async {
+    private func update(_ phoneID: UUID, device: String?, state: PlayerState) {
         guard let phone = phones[phoneID] else { return }
 
         let summary = PhoneSummary(
             id: phoneID,
-            device: device ?? phone.summary?.device ?? "Phone",
+            device: device.map { String($0.prefix(Self.maximumDeviceNameLength)) } ?? phone.summary?.device ?? "Phone",
             address: phone.address,
             state: state
         )
         guard summary != phone.summary else { return }
 
         phones[phoneID]?.summary = summary
-        await publishPhones()
+        publishPhones()
     }
 
-    private func complete(_ commandID: Int, with result: CommandResult, from phoneID: UUID) async {
+    private func complete(_ commandID: Int, with result: CommandResult, from phoneID: UUID) {
         guard downloads[commandID] == phoneID else { return finish(commandID, with: result) }
 
         downloads[commandID] = nil
-        await publish(.downloadFinished(phoneID: phoneID, result: result))
+        publish(.downloadFinished(phoneID: phoneID, result: result))
     }
 
     private func isAwaiting(_ commandID: Int, from phoneID: UUID) -> Bool {
@@ -142,8 +145,7 @@ actor PhoneRegistry {
         waiters.removeValue(forKey: commandID)?.continuation.resume(returning: result)
     }
 
-    private func publishPhones() async {
-        revision += 1
-        await publish(.phones(snapshot))
+    private func publishPhones() {
+        publish(.phones(summaries))
     }
 }

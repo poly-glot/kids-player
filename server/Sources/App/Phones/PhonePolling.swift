@@ -15,12 +15,11 @@ final class PhonePolling: LifecycleHandler {
 
     func didBootAsync(_ application: Application) async throws {
         polling.withLockedValue { task in
-            task?.cancel()
             task = Task { [phones, panels, interval] in
                 while true {
                     try await Task.sleep(for: interval)
 
-                    if await panels.hasViewers { await phones.requestStates() }
+                    if panels.hasViewers { await phones.requestStates() }
                 }
             }
         }

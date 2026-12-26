@@ -2,13 +2,15 @@ import Vapor
 
 public func configure(_ app: Application, settings: Settings) async throws {
     app.http.server.configuration.hostname = settings.host
+    app.http.server.configuration.idleTimeout = .seconds(60)
     app.http.server.configuration.port = settings.port
     app.http.server.configuration.serverName = nil
+    app.http.server.configuration.shutdownTimeout = .seconds(3)
 
-    let library = try VideoLibrary(directory: settings.dataDirectory)
     let panels = PanelHub()
+    let library = try VideoLibrary(directory: settings.dataDirectory, publish: panels.send)
     let sockets = OpenSockets()
-    let phones = PhoneRegistry(replyTimeout: settings.phoneReplyTimeout) { await panels.send($0) }
+    let phones = PhoneRegistry(replyTimeout: settings.phoneReplyTimeout, publish: panels.send)
 
     app.middleware = Middlewares()
     app.middleware.use(SecurityHeaders())
