@@ -61,13 +61,20 @@ struct ServerTests {
     }
 
     private func upload(_ app: Application, title: String, _ file: Data = SampleMP4.make()) async throws -> ClientResponse {
-        try await call(app, .POST, "/api/videos?title=\(title)", body: file)
+        let started = try await call(app, .POST, "/api/uploads", body: Data(#"{"size":\#(file.count)}"#.utf8))
+        guard started.status == .ok else { return started }
+
+        let ticket = try started.content.decode(VideoUpload.Ticket.self)
+        let sent = try await call(app, .PUT, ticket.url, body: file)
+        guard sent.status == .noContent else { return sent }
+
+        return try await call(app, .POST, "/api/videos", body: Data(#"{"title":"\#(title)","upload":"\#(ticket.id)"}"#.utf8))
     }
 
     @Test func uploadedVideoReachesThePhoneList() async throws {
         try await withServer { app in
             let file = SampleMP4.make(seconds: 12)
-            let response = try await upload(app, title: "Reef%20at%20noon", file)
+            let response = try await upload(app, title: "Reef at noon", file)
             #expect(response.status == .created)
             let video = try response.content.decode(Video.self)
             #expect(video.title == "Reef at noon")
@@ -110,6 +117,8 @@ struct ServerTests {
             try await expect(.unprocessableEntity, from: upload(app, title: "Cut", SampleMP4.make().dropLast(10)))
             try await expect(.unprocessableEntity, from: upload(app, title: "Still", SampleMP4.make(seconds: 0)))
             try await expect(.payloadTooLarge, from: upload(app, title: "Big", SampleMP4.make(payload: 9000)))
+            try await expect(.payloadTooLarge, from: call(app, .PUT, "/api/uploads/\(UUID())", body: SampleMP4.make(payload: 9000)))
+            try await expect(.notFound, from: call(app, .POST, "/api/videos", body: Data(#"{"title":"Lost","upload":"\#(UUID())"}"#.utf8)))
             try await expect(.unprocessableEntity, from: upload(app, title: "", SampleMP4.make()))
 
             for name in ["uploads", "media"] {

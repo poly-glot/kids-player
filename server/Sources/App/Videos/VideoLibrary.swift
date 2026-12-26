@@ -1,6 +1,8 @@
 import Vapor
 
 actor VideoLibrary {
+    static let uploadsFolder = "uploads"
+
     private var videos: [Video]
 
     private let indexURL: URL
@@ -14,7 +16,7 @@ actor VideoLibrary {
         self.publish = publish
         indexURL = directory.appendingPathComponent("videos.json")
         mediaDirectory = directory.appendingPathComponent("media", isDirectory: true)
-        uploadsDirectory = directory.appendingPathComponent("uploads", isDirectory: true)
+        uploadsDirectory = directory.appendingPathComponent(Self.uploadsFolder, isDirectory: true)
 
         let files = FileManager.default
         try? files.removeItem(at: uploadsDirectory)
@@ -30,8 +32,8 @@ actor VideoLibrary {
         publish(.videos(videos))
     }
 
-    nonisolated func makeUploadURL() -> URL {
-        uploadsDirectory.appendingPathComponent(UUID().uuidString)
+    nonisolated func uploadURL(for id: UUID) -> URL {
+        uploadsDirectory.appendingPathComponent(id.uuidString)
     }
 
     func file(named filename: String) -> URL? {

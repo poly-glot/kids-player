@@ -30,6 +30,7 @@ Without `PANEL_PASSWORD` the panel only opens on the computer the server runs on
 | `DATA_DIR` | `server/data` | Where videos and their list are kept. Back up this folder |
 | `MAX_UPLOAD_MB` | 4096 | Largest video accepted |
 | `SECURE_COOKIES` | false | Set to `true` when the panel is served over HTTPS |
+| `UPLOAD_BUCKET` | none | Cloud Storage bucket mounted at `DATA_DIR`. When set, the panel uploads straight to it |
 
 With Docker, a password is required because the panel cannot tell which computer you are on. Keep it in a file instead of typing it into the command:
 
@@ -55,7 +56,7 @@ terraform apply
 
 Copy the `player_wif_provider` and `player_gcp_sa_email` outputs into this repository's `WIF_PROVIDER` and `GCP_SA_EMAIL` secrets. Every push to `main` that touches `server/` then builds the image and deploys it (`.github/workflows/deploy-server.yml`).
 
-On Cloud Run the control panel works once you sign in. The iPhone app connects too: enter the site's name, such as `player.junaid.guru`, and the control panel password. The app keeps the password in the iPhone's Keychain. It signs in through the site, then uses the service's own `run.app` address for videos and remote commands, because Firebase Hosting cannot carry WebSockets or long downloads. Uploads from the panel are limited to 32 MB there. Signing in again is needed after the service has been idle, because sessions are kept in memory.
+On Cloud Run the control panel works once you sign in. The iPhone app connects too: enter the site's name, such as `player.junaid.guru`, and the control panel password. The app keeps the password in the iPhone's Keychain. It signs in through the site, then uses the service's own `run.app` address for videos and remote commands, because Firebase Hosting cannot carry WebSockets or long downloads. Cloud Run refuses request bodies over 32 MB, so with `UPLOAD_BUCKET` set the panel sends each video straight to the data bucket and the server then checks it and adds it to the library. Signing in again is needed after the service has been idle, because sessions are kept in memory.
 
 **Known limit.** Videos download in the background, so they carry on while the iPhone is locked. iOS follows a redirect in a background download before the app can check it. If the server ever redirected a video to another site, that site would receive the session cookie; the app would still refuse the file. The server never redirects video files, so this is accepted. Do not add such a redirect.
 

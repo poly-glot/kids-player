@@ -41,19 +41,27 @@ export const api = {
     videos: () => request('GET', '/videos'),
 };
 
-export const uploadVideo = (file, title, { onProgress, signal }) => new Promise((resolve, reject) => {
+const sendFile = (url, file, { onProgress, signal }) => new Promise((resolve, reject) => {
     const upload = new XMLHttpRequest();
 
-    upload.open('POST', `/api/videos?title=${segment(title)}`);
+    upload.open('PUT', url);
     upload.responseType = 'json';
     upload.setRequestHeader('Content-Type', 'video/mp4');
     upload.upload.addEventListener('progress', ({ loaded, total }) => onProgress(total > 0 ? loaded / total : 0));
     upload.addEventListener('error', () => reject(unreachable()));
     upload.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')));
     upload.addEventListener('load', () => {
-        if (upload.status === 201) resolve(upload.response);
+        if (upload.status >= 200 && upload.status < 300) resolve();
         else reject(failure(upload.status, upload.response));
     });
     signal.addEventListener('abort', () => upload.abort(), { once: true });
     upload.send(file);
 });
+
+export const uploadVideo = async (file, title, options) => {
+    const { id, url } = await request('POST', '/uploads', { size: file.size });
+    options.signal.throwIfAborted();
+    await sendFile(url, file, options);
+
+    return request('POST', '/videos', { title, upload: id });
+};

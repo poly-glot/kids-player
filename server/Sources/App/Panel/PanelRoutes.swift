@@ -20,6 +20,15 @@ struct PanelRoutes: RouteCollection {
         let title: String
     }
 
+    private struct NewUpload: Content {
+        let size: Int64
+    }
+
+    private struct NewVideo: Content {
+        let title: String
+        let upload: UUID
+    }
+
     let settings: Settings
     let sessions: PanelSessions
     let library: VideoLibrary
@@ -33,6 +42,10 @@ struct PanelRoutes: RouteCollection {
 
     private var access: PanelAccess { PanelAccess(password: settings.password, sessions: sessions) }
 
+    private var uploads: VideoUpload {
+        VideoUpload(library: library, maximumBytes: settings.maximumUploadBytes, bucket: settings.uploadBucket)
+    }
+
     func boot(routes: any RoutesBuilder) throws {
         let api = routes.grouped("api").grouped(SameOriginOnly())
 
@@ -43,7 +56,9 @@ struct PanelRoutes: RouteCollection {
         let panel = api.grouped(access)
         panel.get("server", use: serverDetails)
         panel.get("videos") { _ in await library.all }
-        panel.on(.POST, "videos", body: .stream, use: upload)
+        panel.post("videos", use: addVideo)
+        panel.post("uploads", use: startUpload)
+        panel.on(.PUT, "uploads", ":id", body: .stream, use: receiveUpload)
         panel.patch("videos", ":id", use: rename)
         panel.delete("videos", ":id", use: delete)
         panel.get("phones", use: currentPhones)
@@ -82,10 +97,19 @@ struct PanelRoutes: RouteCollection {
         return ServerDetails(name: settings.serverName, port: port, addresses: LocalAddresses.current())
     }
 
-    @Sendable private func upload(_ request: Request) async throws -> Response {
-        let title = try Video.validTitle(request.query["title"])
-        let video = try await VideoUpload(library: library, maximumBytes: settings.maximumUploadBytes)
-            .receive(request, title: title)
+    @Sendable private func startUpload(_ request: Request) async throws -> VideoUpload.Ticket {
+        try await uploads.start(size: request.content.decode(NewUpload.self).size, on: request)
+    }
+
+    @Sendable private func receiveUpload(_ request: Request) async throws -> HTTPStatus {
+        try await uploads.receive(request, as: request.parameters.require("id", as: UUID.self))
+
+        return .noContent
+    }
+
+    @Sendable private func addVideo(_ request: Request) async throws -> Response {
+        let new = try request.content.decode(NewVideo.self)
+        let video = try await uploads.finish(new.upload, title: new.title, on: request)
 
         return try await video.encodeResponse(status: .created, for: request)
     }

@@ -51,7 +51,7 @@ struct SameOriginOnly: AsyncMiddleware {
 
 struct SecurityHeaders: AsyncMiddleware {
     private static let policy = [
-        "default-src 'self'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'", "object-src 'none'",
+        "default-src 'self'", "base-uri 'none'", "connect-src 'self' https://storage.googleapis.com", "form-action 'self'", "frame-ancestors 'none'", "object-src 'none'",
     ].joined(separator: "; ")
 
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
