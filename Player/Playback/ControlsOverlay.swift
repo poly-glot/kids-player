@@ -1,16 +1,14 @@
 import SwiftUI
 
-struct ControlsOverlay<ShelfDrag: Gesture>: View {
+struct ControlsOverlay: View {
     @Environment(AppModel.self) private var app
 
     let layout: PlayerLayout
     @Binding var isScrubbing: Bool
     @Binding var stage: CGRect
-    let shelfDrag: ShelfDrag
     let onInteraction: () -> Void
     let openProfiles: () -> Void
     let openServer: () -> Void
-    let openShelf: () -> Void
 
     private var playback: PlaybackController { app.playback }
     private var hasVideo: Bool { playback.currentVideo != nil }
@@ -18,25 +16,27 @@ struct ControlsOverlay<ShelfDrag: Gesture>: View {
     var body: some View {
         VStack(spacing: 0) {
             PlayerHeader(layout: layout, openProfiles: { act(openProfiles) }, openServer: { act(openServer) })
-                .highPriorityGesture(shelfDrag)
                 .padding(.horizontal, layout.margin)
                 .padding(.top, layout.insets.top + 8)
                 .frame(minHeight: layout.isPortrait && hasVideo ? layout.portraitVideoTop : nil, alignment: .top)
 
             if hasVideo {
                 videoStage
+
+                timeline
+                    .padding(.horizontal, layout.margin)
             } else {
-                NoVideoView(openServer: openServer, openProfiles: openProfiles, openShelf: openShelf)
+                NoVideoView(openServer: openServer, openProfiles: openProfiles)
             }
 
-            if layout.isPortrait && hasVideo {
-                Spacer(minLength: 0)
+            if app.library.playlist.isEmpty {
+                Color.clear
+                    .frame(height: max(layout.insets.bottom, 8))
+            } else {
+                ShelfView(layout: layout, onInteraction: onInteraction, openServer: { act(openServer) })
             }
-
-            footer
-                .padding(.horizontal, layout.margin)
-                .padding(.bottom, max(layout.insets.bottom, 8))
         }
+        .frame(maxHeight: .infinity, alignment: .top)
         .background { scrim }
         .dynamicTypeSize(...DynamicTypeSize.accessibility3)
     }
@@ -46,7 +46,7 @@ struct ControlsOverlay<ShelfDrag: Gesture>: View {
             stops: [
                 .init(color: .black.opacity(0.65), location: 0),
                 .init(color: .clear, location: 0.35),
-                .init(color: .clear, location: 0.55),
+                .init(color: .clear, location: 0.45),
                 .init(color: .black.opacity(0.8), location: 1)
             ],
             startPoint: .top,
@@ -56,8 +56,8 @@ struct ControlsOverlay<ShelfDrag: Gesture>: View {
     }
 
     private var videoStage: some View {
-        TransportControls(isPortrait: layout.isPortrait, onInteraction: onInteraction)
-            .highPriorityGesture(shelfDrag)
+        TransportControls(onInteraction: onInteraction)
+            .padding(.horizontal, layout.margin)
             .frame(maxWidth: .infinity, maxHeight: layout.isPortrait ? nil : .infinity)
             .frame(height: layout.isPortrait ? layout.portraitVideoHeight : nil)
             .onGeometryChange(for: CGRect.self) {
@@ -67,29 +67,25 @@ struct ControlsOverlay<ShelfDrag: Gesture>: View {
             }
     }
 
-    private var footer: some View {
-        VStack(spacing: 0) {
-            if hasVideo {
-                SeekBar(isScrubbing: $isScrubbing)
-            }
+    private var timeline: some View {
+        HStack(spacing: 8) {
+            playButton
 
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) {
-                    repeatButton
-                    Spacer(minLength: 0)
-                    moreButton
-                    Spacer(minLength: 0)
-                    repeatButton.hidden()
-                }
+            SeekBar(isScrubbing: $isScrubbing)
 
-                VStack(spacing: 0) {
-                    repeatButton
-                    moreButton
-                }
-                .frame(maxWidth: .infinity)
-            }
-            .highPriorityGesture(shelfDrag)
+            repeatButton
         }
+    }
+
+    private var playButton: some View {
+        Button {
+            act(playback.toggle)
+        } label: {
+            Image(systemName: playback.isPlaying ? "pause.fill" : "play.fill")
+                .font(.title2.weight(.semibold))
+        }
+        .buttonStyle(PlainOverlayButtonStyle())
+        .accessibilityLabel(playback.isPlaying ? String(localized: "Pause") : String(localized: "Play"))
     }
 
     private var repeatButton: some View {
@@ -99,30 +95,12 @@ struct ControlsOverlay<ShelfDrag: Gesture>: View {
         return Button {
             act { app.library.setRepeatMode(isRepeating ? .next : .one) }
         } label: {
-            Label(isRepeating ? "Repeat" : "Play next", systemImage: isRepeating ? "repeat.1" : "play.square.stack")
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1)
+            Image(systemName: isRepeating ? "repeat.1" : "play.square.stack")
+                .font(.body.weight(.semibold))
         }
         .buttonStyle(PlainOverlayButtonStyle())
         .accessibilityLabel(PlaybackText.endAction(mode))
         .accessibilityInputLabels([isRepeating ? "Repeat" : "Play next"])
-    }
-
-    private var moreButton: some View {
-        Button {
-            act(openShelf)
-        } label: {
-            VStack(spacing: 5) {
-                Capsule()
-                    .frame(width: 38, height: 4)
-
-                Text("More videos")
-                    .font(.subheadline.weight(.semibold))
-                    .lineLimit(1)
-            }
-            .padding(.horizontal, 12)
-        }
-        .buttonStyle(PlainOverlayButtonStyle())
     }
 
     private func act(_ action: () -> Void) {
@@ -142,11 +120,9 @@ struct ControlsOverlay<ShelfDrag: Gesture>: View {
                 layout: layout,
                 isScrubbing: $isScrubbing,
                 stage: $stage,
-                shelfDrag: DragGesture(),
                 onInteraction: {},
                 openProfiles: {},
-                openServer: {},
-                openShelf: {}
+                openServer: {}
             )
         }
     }
@@ -162,11 +138,9 @@ struct ControlsOverlay<ShelfDrag: Gesture>: View {
                 layout: layout,
                 isScrubbing: $isScrubbing,
                 stage: $stage,
-                shelfDrag: DragGesture(),
                 onInteraction: {},
                 openProfiles: {},
-                openServer: {},
-                openShelf: {}
+                openServer: {}
             )
         }
     }
@@ -182,11 +156,9 @@ struct ControlsOverlay<ShelfDrag: Gesture>: View {
                 layout: layout,
                 isScrubbing: $isScrubbing,
                 stage: $stage,
-                shelfDrag: DragGesture(),
                 onInteraction: {},
                 openProfiles: {},
-                openServer: {},
-                openShelf: {}
+                openServer: {}
             )
         }
     }

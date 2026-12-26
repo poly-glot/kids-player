@@ -8,7 +8,6 @@ final class LibraryTests: PlayerUITestCase {
         try syncSampleClips()
         addToPlaylist([Self.summit, Self.dunes])
         tap(app.buttons["Done"])
-        tap(app.buttons["More videos"])
 
         let summit = card(Self.summit)
         let dunes = card(Self.dunes)

@@ -9,8 +9,7 @@ nonisolated private func controls(
     isAssistiveTechnologyRunning: Bool = false,
     isAwake: Bool = false,
     isPlaying: Bool = true,
-    isScrubbing: Bool = false,
-    isShelfOpen: Bool = false
+    isScrubbing: Bool = false
 ) -> ControlsVisibility {
     ControlsVisibility(
         hasFailure: hasFailure,
@@ -18,8 +17,7 @@ nonisolated private func controls(
         isAssistiveTechnologyRunning: isAssistiveTechnologyRunning,
         isAwake: isAwake,
         isPlaying: isPlaying,
-        isScrubbing: isScrubbing,
-        isShelfOpen: isShelfOpen
+        isScrubbing: isScrubbing
     )
 }
 
@@ -42,10 +40,6 @@ struct PresentationTests {
         #expect(visibility.isVisible)
     }
 
-    @Test func openShelfAlwaysHidesControls() {
-        #expect(!controls(isAwake: true, isPlaying: false, isShelfOpen: true).isVisible)
-    }
-
     @Test func portraitKeepsTheVideoInItsStage() {
         let layout = PlayerLayout(safeSize: CGSize(width: 390, height: 750), insets: EdgeInsets(top: 60, leading: 0, bottom: 34, trailing: 0))
         let stage = CGRect(x: 0, y: 228, width: 390, height: 219)
@@ -62,21 +56,6 @@ struct PresentationTests {
         #expect(!layout.isPortrait)
         #expect(layout.videoFrame(stage: .zero) == CGRect(x: 0, y: 0, width: 844, height: 390))
         #expect(layout.margin == 59)
-    }
-
-    @Test func shelfFollowsTheFingerWithinItsHeight() {
-        #expect(ShelfPosition.offset(isOpen: false, dragged: -100, height: 400) == 300)
-        #expect(ShelfPosition.offset(isOpen: false, dragged: 50, height: 400) == 400)
-        #expect(ShelfPosition.offset(isOpen: false, dragged: -900, height: 400) == 0)
-        #expect(ShelfPosition.offset(isOpen: true, dragged: 120, height: 400) == 120)
-    }
-
-    @Test func shelfSnapsToTheNearestIntent() {
-        #expect(ShelfPosition.settlesOpen(isOpen: false, predicted: -90, height: 400))
-        #expect(!ShelfPosition.settlesOpen(isOpen: false, predicted: -40, height: 400))
-        #expect(!ShelfPosition.settlesOpen(isOpen: false, predicted: 200, height: 400))
-        #expect(ShelfPosition.settlesOpen(isOpen: true, predicted: 60, height: 400))
-        #expect(!ShelfPosition.settlesOpen(isOpen: true, predicted: 150, height: 400))
     }
 
     @Test(arguments: [(74.9, "1:14"), (0, "0:00"), (3_725, "1:02:05"), (-4, "0:00"), (.nan, "0:00"), (.infinity, "0:00")])

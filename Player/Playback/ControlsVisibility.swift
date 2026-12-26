@@ -5,13 +5,12 @@ struct ControlsVisibility: Equatable {
     var isAwake: Bool
     var isPlaying: Bool
     var isScrubbing: Bool
-    var isShelfOpen: Bool
 
     var neverFades: Bool {
         !isPlaying || !hasVideo || hasFailure || isScrubbing || isAssistiveTechnologyRunning
     }
 
     var isVisible: Bool {
-        !isShelfOpen && (neverFades || isAwake)
+        neverFades || isAwake
     }
 }
