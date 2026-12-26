@@ -107,87 +107,39 @@ private extension RemoteConnection.Status {
 }
 
 #if DEBUG
-#Preview("With video") {
-    PreviewApp(.downloaded) { _ in
-        PreviewLayout { layout in
-            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
-                .padding(.horizontal, layout.margin)
-                .padding(.top, layout.insets.top + 8)
-                .frame(maxHeight: .infinity, alignment: .top)
+private struct HeaderPreview: View {
+    var library = PreviewLibrary.downloaded
+    var prepare: (AppModel) -> Void = { _ in }
+
+    var body: some View {
+        PreviewApp(library, prepare: prepare) { _ in
+            PreviewLayout { layout in
+                PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
+                    .padding(.horizontal, layout.margin)
+                    .padding(.top, layout.insets.top + 8)
+                    .frame(maxHeight: .infinity, alignment: .top)
+            }
         }
     }
 }
 
-#Preview("With video, landscape", traits: .landscapeLeft) {
-    PreviewApp(.downloaded) { _ in
-        PreviewLayout { layout in
-            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
-                .padding(.horizontal, layout.margin)
-                .padding(.top, layout.insets.top + 8)
-                .frame(maxHeight: .infinity, alignment: .top)
-        }
-    }
-}
+#Preview("With video") { HeaderPreview() }
+
+#Preview("With video, landscape", traits: .landscapeLeft) { HeaderPreview() }
 
 #Preview("Long title") {
-    PreviewApp(
-        .downloaded,
-        prepare: { app in
-            guard let longest = app.library.playlist.last else { return }
+    HeaderPreview(prepare: { app in
+        guard let longest = app.library.playlist.last else { return }
 
-            app.playback.load(longest, autoplay: false)
-        }
-    ) { _ in
-        PreviewLayout { layout in
-            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
-                .padding(.horizontal, layout.margin)
-                .padding(.top, layout.insets.top + 8)
-                .frame(maxHeight: .infinity, alignment: .top)
-        }
-    }
+        app.playback.load(longest, autoplay: false)
+    })
 }
 
-#Preview("Playback failed") {
-    PreviewApp(.unplayable) { _ in
-        PreviewLayout { layout in
-            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
-                .padding(.horizontal, layout.margin)
-                .padding(.top, layout.insets.top + 8)
-                .frame(maxHeight: .infinity, alignment: .top)
-        }
-    }
-}
+#Preview("Playback failed") { HeaderPreview(library: .unplayable) }
 
-#Preview("No video") {
-    PreviewApp(.empty) { _ in
-        PreviewLayout { layout in
-            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
-                .padding(.horizontal, layout.margin)
-                .padding(.top, layout.insets.top + 8)
-                .frame(maxHeight: .infinity, alignment: .top)
-        }
-    }
-}
+#Preview("No video") { HeaderPreview(library: .empty) }
 
-#Preview("Connecting") {
-    PreviewApp(.downloaded, prepare: { $0.showConnection(.connecting) }) { _ in
-        PreviewLayout { layout in
-            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
-                .padding(.horizontal, layout.margin)
-                .padding(.top, layout.insets.top + 8)
-                .frame(maxHeight: .infinity, alignment: .top)
-        }
-    }
-}
+#Preview("Connecting") { HeaderPreview(prepare: { $0.showConnection(.connecting) }) }
 
-#Preview("Connected") {
-    PreviewApp(.downloaded, prepare: { $0.showConnection(.connected) }) { _ in
-        PreviewLayout { layout in
-            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
-                .padding(.horizontal, layout.margin)
-                .padding(.top, layout.insets.top + 8)
-                .frame(maxHeight: .infinity, alignment: .top)
-        }
-    }
-}
+#Preview("Connected") { HeaderPreview(prepare: { $0.showConnection(.connected) }) }
 #endif

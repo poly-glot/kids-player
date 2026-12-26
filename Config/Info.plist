@@ -2,5 +2,5 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
-<key>NSLocalNetworkUsageDescription</key><string>Player looks for your video server on this Wi-Fi network and takes commands from it.</string>
+<key>NSLocalNetworkUsageDescription</key><string>Player connects to your video server on this Wi-Fi network and takes commands from it.</string>
 </dict></plist>

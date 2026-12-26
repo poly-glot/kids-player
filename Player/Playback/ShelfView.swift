@@ -173,93 +173,36 @@ struct ShelfView<Drag: Gesture>: View {
 }
 
 #if DEBUG
-#Preview("Playlist") {
-    @Previewable @State var isOpen = true
+private struct ShelfPreview: View {
+    var library = PreviewLibrary.downloaded
+    var prepare: (AppModel) -> Void = { _ in }
 
-    PreviewApp(.downloaded) { _ in
-        PreviewLayout { layout in
-            ShelfView(
-                layout: layout,
-                isOpen: $isOpen,
-                isShowing: true,
-                drag: DragGesture(),
-                close: {},
-                openServer: {}
-            )
-            .frame(height: layout.shelfHeight)
+    @State var isOpen = true
+
+    var body: some View {
+        PreviewApp(library, prepare: prepare) { _ in
+            PreviewLayout { layout in
+                ShelfView(
+                    layout: layout,
+                    isOpen: $isOpen,
+                    isShowing: true,
+                    drag: DragGesture(),
+                    close: {},
+                    openServer: {}
+                )
+                .frame(height: layout.shelfHeight)
+            }
         }
     }
 }
 
-#Preview("Playlist, landscape", traits: .landscapeLeft) {
-    @Previewable @State var isOpen = true
+#Preview("Playlist") { ShelfPreview() }
 
-    PreviewApp(.downloaded) { _ in
-        PreviewLayout { layout in
-            ShelfView(
-                layout: layout,
-                isOpen: $isOpen,
-                isShowing: true,
-                drag: DragGesture(),
-                close: {},
-                openServer: {}
-            )
-            .frame(height: layout.shelfHeight)
-        }
-    }
-}
+#Preview("Playlist, landscape", traits: .landscapeLeft) { ShelfPreview() }
 
-#Preview("Nothing downloaded") {
-    @Previewable @State var isOpen = true
+#Preview("Nothing downloaded") { ShelfPreview(library: .noneDownloaded) }
 
-    PreviewApp(.noneDownloaded) { _ in
-        PreviewLayout { layout in
-            ShelfView(
-                layout: layout,
-                isOpen: $isOpen,
-                isShowing: true,
-                drag: DragGesture(),
-                close: {},
-                openServer: {}
-            )
-            .frame(height: layout.shelfHeight)
-        }
-    }
-}
+#Preview("Empty playlist") { ShelfPreview(library: .emptyPlaylist) }
 
-#Preview("Empty playlist") {
-    @Previewable @State var isOpen = true
-
-    PreviewApp(.emptyPlaylist) { _ in
-        PreviewLayout { layout in
-            ShelfView(
-                layout: layout,
-                isOpen: $isOpen,
-                isShowing: true,
-                drag: DragGesture(),
-                close: {},
-                openServer: {}
-            )
-            .frame(height: layout.shelfHeight)
-        }
-    }
-}
-
-#Preview("Downloading") {
-    @Previewable @State var isOpen = true
-
-    PreviewApp(.downloaded, prepare: { $0.showSync() }) { _ in
-        PreviewLayout { layout in
-            ShelfView(
-                layout: layout,
-                isOpen: $isOpen,
-                isShowing: true,
-                drag: DragGesture(),
-                close: {},
-                openServer: {}
-            )
-            .frame(height: layout.shelfHeight)
-        }
-    }
-}
+#Preview("Downloading") { ShelfPreview(prepare: { $0.showSync() }) }
 #endif

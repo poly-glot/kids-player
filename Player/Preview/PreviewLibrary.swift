@@ -26,15 +26,7 @@ enum PreviewLibrary {
 
         let access = ServerAccess(passwords: PasswordStore(service: name))
 
-        let scanner = NetworkScanner(findHosts: { nil })
-
-        return AppModel(
-            access: access,
-            directory: directory,
-            defaults: defaults,
-            deviceName: "Preview iPhone",
-            scanner: scanner
-        )
+        return AppModel(access: access, directory: directory, defaults: defaults, deviceName: "Preview iPhone")
     }
 
     private func seed(_ directory: URL) {

@@ -116,10 +116,3 @@ nonisolated struct ServerInfo: Codable, Sendable {
         return address
     }
 }
-
-nonisolated struct DiscoveredServer: Identifiable, Hashable, Sendable {
-    let name: String
-    let address: ServerAddress
-
-    var id: ServerAddress { address }
-}

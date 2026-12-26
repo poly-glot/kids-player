@@ -61,7 +61,7 @@ final class LibraryStore {
 
     var hasSaveFailed: Bool { saving != .working }
 
-    init(directory: URL, access: ServerAccess = ServerAccess()) {
+    init(directory: URL, access: ServerAccess = ServerAccess(), downloads: URLSessionConfiguration = .ephemeral) {
         self.access = access
         file = LibraryFile(url: directory.appending(path: "library.json"))
         videosDirectory = directory.appending(path: "Videos", directoryHint: .isDirectory)
@@ -70,7 +70,7 @@ final class LibraryStore {
         restore()
         refreshDownloaded()
         announcedPlayable = playable.map(\.id)
-        downloader = makeDownloader(.ephemeral)
+        downloader = makeDownloader(downloads)
     }
 
     deinit {
@@ -87,11 +87,6 @@ final class LibraryStore {
 
     func localURL(for video: Video) -> URL {
         videosDirectory.appending(path: video.localFilename)
-    }
-
-    func downloadInBackground(identifier: String) {
-        downloader.finishAndInvalidate()
-        downloader = makeDownloader(.videoDownloads(identifier: identifier))
     }
 
     func finishBackgroundEvents() async {

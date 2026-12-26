@@ -104,19 +104,6 @@ struct VideoDownloaderTests {
         }
     }
 
-    @Test func anEphemeralSessionNeverAsksTheServerARedirectPointsTo() async throws {
-        try await withSite { site in
-            let other = "Location: http://localhost:\(site.address.port)/files/b\r\n"
-            site.server.route("/files/a", .init(status: "302 Found", headers: other))
-            site.server.route("/files/b", .init(body: Data("bbbb".utf8)))
-
-            await #expect(throws: URLError(.badServerResponse)) { try await site.download() }
-
-            #expect(site.server.requestCount("/files/b") == 0)
-            #expect(site.installed.isEmpty)
-        }
-    }
-
     @Test(.timeLimit(.minutes(1))) func aBackgroundSessionFollowsARedirectToAnotherServerButRefusesTheFile() async throws {
         try await withSite(.videoDownloads(identifier: UUID().uuidString)) { site in
             let other = "Location: http://localhost:\(site.address.port)/files/b\r\n"

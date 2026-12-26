@@ -14,7 +14,6 @@ final class AppModel {
     let library: LibraryStore
     let playback: PlaybackController
     let connection: RemoteConnection
-    let scanner: NetworkScanner
     @ObservationIgnored let thumbnails = VideoThumbnails()
     @ObservationIgnored let router: CommandRouter
 
@@ -23,13 +22,12 @@ final class AppModel {
         directory: URL = LaunchStorage.current.directory,
         defaults: UserDefaults = LaunchStorage.current.defaults,
         deviceName: String = UIDevice.current.name,
-        scanner: NetworkScanner = NetworkScanner()
+        downloads: URLSessionConfiguration = .ephemeral
     ) {
         self.access = access
-        library = LibraryStore(directory: directory, access: access)
+        library = LibraryStore(directory: directory, access: access, downloads: downloads)
         playback = PlaybackController(library: library)
         connection = RemoteConnection(defaults: defaults, access: access)
-        self.scanner = scanner
         router = CommandRouter(
             library: library,
             playback: playback,
