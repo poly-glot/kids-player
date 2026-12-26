@@ -1,38 +1,53 @@
-import Foundation
 import Observation
+import UIKit
 
 @Observable
 final class AppModel {
+    enum VideoChoice: Equatable {
+        case play
+        case alreadyDownloading
+        case download(from: ServerAddress)
+        case needsServer
+    }
+
     let library: LibraryStore
     let playback: PlaybackController
     let connection: RemoteConnection
     let scanner: NetworkScanner
+    @ObservationIgnored let thumbnails = VideoThumbnails()
     @ObservationIgnored let router: CommandRouter
 
-    init(directory: URL = .applicationSupportDirectory.appending(path: "Library"), defaults: UserDefaults = .standard) {
+    init(
+        directory: URL = .applicationSupportDirectory.appending(path: "Library"),
+        defaults: UserDefaults = .standard,
+        deviceName: String = UIDevice.current.name
+    ) {
         library = LibraryStore(directory: directory)
         playback = PlaybackController(library: library)
         connection = RemoteConnection(defaults: defaults)
         scanner = NetworkScanner()
-        router = CommandRouter(library: library, playback: playback, connection: connection)
-    }
+        router = CommandRouter(
+            library: library,
+            playback: playback,
+            connection: connection,
+            deviceName: deviceName
+        )
 
-    func selectProfile(_ id: String) {
-        guard library.selectProfile(id) else { return }
-
+        library.onPlayableChange = { [weak playback] in playback?.profileChanged() }
+        NowPlayingCenter.register { [weak playback] control in playback?.perform(control) }
         playback.profileChanged()
     }
 
-    func playlistChanged() {
-        let isCurrentVideoListed = playback.currentVideo.map { library.activeProfile.videoIDs.contains($0.id) } ?? false
-        guard !isCurrentVideoListed else { return }
+    func choice(for video: Video) -> VideoChoice {
+        if library.isDownloaded(video.id) { return .play }
+        if library.downloadProgress[video.id] != nil { return .alreadyDownloading }
+        guard let server = connection.server else { return .needsServer }
 
-        playback.profileChanged()
+        return .download(from: server)
     }
 
-    func deleteProfile(_ id: String) {
-        guard library.deleteProfile(id) else { return }
-
-        playback.profileChanged()
+    func connect(to server: ServerAddress) {
+        library.cancelTransfers(notFrom: server)
+        connection.connect(to: server)
     }
 }

@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct ServerView: View {
+    private static let unreachable = "Cannot reach the server. Check the address, and that Player is allowed to use the local network."
+
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
 
@@ -32,7 +34,7 @@ struct ServerView: View {
         }
         .onAppear(perform: prefill)
         .onChange(of: app.connection.status) { _, status in
-            announce(status.title)
+            announce(status == .retrying ? Self.unreachable : status.title)
         }
     }
 
@@ -64,8 +66,8 @@ struct ServerView: View {
             LabeledContent("Status", value: app.connection.status.title)
                 .accessibilityElement(children: .combine)
 
-            if app.connection.hasFailed {
-                Text("Cannot reach the server. Check the address, and that Player is allowed to use the local network.")
+            if app.connection.status == .retrying {
+                Text(Self.unreachable)
                     .foregroundStyle(.secondary)
             }
 
@@ -103,15 +105,11 @@ struct ServerView: View {
 
         error = nil
         isTyping = false
-        app.connection.connect(to: server)
+        app.connect(to: server)
     }
 
     private func report(_ message: String) {
         error = message
         announce(message)
     }
-}
-
-func announce(_ message: String) {
-    AccessibilityNotification.Announcement(message).post()
 }

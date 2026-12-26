@@ -51,18 +51,66 @@ struct RemoteMessagesTests {
         #expect(reply == ["id": 4, "type": "error", "reason": "not_in_profile"])
     }
 
-    @Test func addressRejectsBadInput() {
-        #expect(ServerAddress(host: " ", port: 9330) == nil)
-        #expect(ServerAddress(host: "192.168.1.2", port: 70_000) == nil)
-        #expect(ServerAddress(host: "192.168.1.2:9330", port: 9330) == nil)
-        #expect(ServerAddress(host: "http://192.168.1.2", port: 9330) == nil)
-        #expect(ServerAddress(host: "my server", port: 9330) == nil)
-        #expect(ServerAddress(host: "192.168.1.2/", port: 9330) == nil)
-        #expect(ServerAddress(host: "fe80::1%en0", port: 9330) == nil)
-        #expect(ServerAddress(host: "nas.lan", port: 9330) == nil)
-        #expect(ServerAddress(host: "Studio-Mac.local", port: 9330) != nil)
+    @Test(arguments: [
+        (#"{"id":1,"type":"load","videoId":"reef","position":4.5,"autoplay":false}"#, RemoteCommand.Action.load(videoID: "reef", position: 4.5, autoplay: false)),
+        (#"{"id":1,"type":"seek","position":12}"#, .seek(position: 12)),
+        (#"{"id":1,"type":"play"}"#, .play),
+        (#"{"id":1,"type":"pause"}"#, .pause),
+        (#"{"id":1,"type":"next"}"#, .next),
+        (#"{"id":1,"type":"previous"}"#, .previous),
+        (#"{"id":1,"type":"setProfile","profileId":"me"}"#, .setProfile(profileID: "me")),
+        (#"{"id":1,"type":"getState"}"#, .getState),
+        (#"{"id":1,"type":"sync"}"#, .sync)
+    ])
+    func everyCommandDecodes(json: String, action: RemoteCommand.Action) throws {
+        #expect(try decode(json) == RemoteCommand(id: 1, action: action))
+    }
+
+    @Test func helloCarriesTheDeviceAndItsState() throws {
+        let state = PlayerState(
+            profileId: "kids", profiles: [], repeat: .next, videoId: nil, position: 0, duration: 0, playing: false, downloaded: []
+        )
+        let reply = try encode(.hello(device: "Den iPhone", state: state))
+        let sent = try #require(reply["state"] as? NSDictionary)
+
+        #expect(reply["type"] as? String == "hello")
+        #expect(reply["device"] as? String == "Den iPhone")
+        #expect(sent["profileId"] as? String == "kids")
+        #expect(sent["videoId"] == nil)
+    }
+
+    @Test func progressRepliesCarryOnlyTheirID() throws {
+        #expect(try encode(.ok(id: 3)) == ["id": 3, "type": "ok"])
+        #expect(try encode(.downloading(id: 3)) == ["id": 3, "type": "downloading"])
+    }
+
+    @Test func errorWithoutACommandHasNoID() throws {
+        #expect(try encode(.error(id: nil, .badRequest)) == ["type": "error", "reason": "bad_request"])
+    }
+
+    @Test(arguments: [
+        " ", "192.168.1.2:9330", "http://192.168.1.2", "my server", "192.168.1.2/", "fe80::1%en0", "nas.lan", "example.com", ".local"
+    ])
+    func addressRefusesHostsThatAreNotLocal(host: String) {
+        #expect(ServerAddress(host: host, port: 9330) == nil)
+    }
+
+    @Test(arguments: [0, -1, 65_536, 70_000])
+    func addressRefusesPortsOutOfRange(port: Int) {
+        #expect(ServerAddress(host: "192.168.1.2", port: port) == nil)
+    }
+
+    @Test func addressTrimsSpacesAndAcceptsLocalNames() {
+        #expect(ServerAddress(host: " Studio-Mac.local ", port: 9330)?.host == "Studio-Mac.local")
+    }
+
+    @Test func addressBuildsEachServerURL() {
+        let address = ServerAddress(host: "192.168.1.2", port: 9330)
+
+        #expect(address?.infoURL?.absoluteString == "http://192.168.1.2:9330/info")
+        #expect(address?.videosURL?.absoluteString == "http://192.168.1.2:9330/videos")
+        #expect(address?.remoteURL?.absoluteString == "ws://192.168.1.2:9330/remote")
         #expect(ServerAddress(host: "fe80::1", port: 9330)?.infoURL?.absoluteString == "http://[fe80::1]:9330/info")
-        #expect(ServerAddress(host: "192.168.1.2", port: 9330)?.remoteURL?.absoluteString == "ws://192.168.1.2:9330/remote")
     }
 
     @Test func filenameNeverLeavesItsFolder() {

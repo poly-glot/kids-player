@@ -4,12 +4,17 @@ import Observation
 
 @Observable
 final class PlaybackController {
+    enum Content: Equatable {
+        case empty
+        case ready(Video)
+        case failed(Video)
+    }
+
     @ObservationIgnored let player = AVPlayer()
-    private(set) var currentVideo: Video?
+    private(set) var content = Content.empty
     private(set) var position: Double = 0
     private(set) var duration: Double = 0
     private(set) var isPlaying = false
-    private(set) var failureMessage: String?
 
     @ObservationIgnored private let library: LibraryStore
     @ObservationIgnored private var subscriptions: Set<AnyCancellable> = []
@@ -17,6 +22,17 @@ final class PlaybackController {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var pendingSeeks = 0
     @ObservationIgnored private var wantsPlayback = false
+
+    var currentVideo: Video? {
+        switch content {
+        case .empty: nil
+        case let .ready(video), let .failed(video): video
+        }
+    }
+
+    var hasFailed: Bool {
+        if case .failed = content { true } else { false }
+    }
 
     var nextVideo: Video? { neighbour(step: 1) }
     var previousVideo: Video? { neighbour(step: -1) }
@@ -26,15 +42,13 @@ final class PlaybackController {
 
         observePlayer()
         observeAudioSession()
-        NowPlayingCenter.register { [weak self] control in self?.perform(control) }
     }
 
     func load(_ video: Video, position: Double = 0, autoplay: Bool = true) {
         pause()
 
         let item = AVPlayerItem(url: library.localURL(for: video))
-        currentVideo = video
-        failureMessage = nil
+        content = .ready(video)
         duration = video.duration.isFinite ? max(video.duration, 0) : 0
 
         observe(item)
@@ -45,12 +59,12 @@ final class PlaybackController {
     }
 
     func play() {
-        guard player.currentItem != nil, failureMessage == nil else { return }
+        guard player.currentItem != nil, !hasFailed else { return }
 
         if duration > 0, position >= duration - 0.1 { seek(to: 0) }
 
         wantsPlayback = true
-        activateAudioSession()
+        AudioSession.activate()
         player.play()
         playingChanged()
     }
@@ -111,8 +125,7 @@ final class PlaybackController {
         pause()
         itemSubscriptions = []
         player.replaceCurrentItem(with: nil)
-        currentVideo = nil
-        failureMessage = nil
+        content = .empty
         position = 0
         duration = 0
         NowPlayingCenter.clear()
@@ -163,7 +176,9 @@ final class PlaybackController {
     }
 
     private func fail() {
-        failureMessage = "This video could not be played."
+        guard let currentVideo else { return }
+
+        content = .failed(currentVideo)
         pause()
     }
 
@@ -224,7 +239,7 @@ final class PlaybackController {
         )
     }
 
-    private func perform(_ control: RemoteControl) {
+    func perform(_ control: RemoteControl) {
         switch control {
         case .play: play()
         case .pause: pause()
@@ -235,41 +250,19 @@ final class PlaybackController {
         }
     }
 
-    private func activateAudioSession() {
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .moviePlayback)
-        try? session.setActive(true)
-    }
-
     private func observeAudioSession() {
-        NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.interrupted($0) }
+        AudioSession.resumeRequests
+            .sink { [weak self] in self?.resumeAfterInterruption() }
             .store(in: &subscriptions)
 
-        NotificationCenter.default.publisher(for: AVAudioSession.routeChangeNotification)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.routeChanged($0) }
+        AudioSession.outputLosses
+            .sink { [weak self] in self?.pause() }
             .store(in: &subscriptions)
     }
 
-    private func interrupted(_ notification: Notification) {
-        let info = notification.userInfo
-        guard let type = info?[AVAudioSessionInterruptionTypeKey] as? UInt,
-              AVAudioSession.InterruptionType(rawValue: type) == .ended,
-              let options = info?[AVAudioSessionInterruptionOptionKey] as? UInt,
-              AVAudioSession.InterruptionOptions(rawValue: options).contains(.shouldResume),
-              wantsPlayback
-        else { return }
+    private func resumeAfterInterruption() {
+        guard wantsPlayback else { return }
 
         play()
-    }
-
-    private func routeChanged(_ notification: Notification) {
-        guard let reason = notification.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt,
-              AVAudioSession.RouteChangeReason(rawValue: reason) == .oldDeviceUnavailable
-        else { return }
-
-        pause()
     }
 }

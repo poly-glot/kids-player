@@ -31,7 +31,7 @@ struct PlayerView: View {
 
     private var visibility: ControlsVisibility {
         ControlsVisibility(
-            hasFailure: app.playback.failureMessage != nil,
+            hasFailure: app.playback.hasFailed,
             hasVideo: app.playback.currentVideo != nil,
             isAssistiveTechnologyRunning: isVoiceOverRunning || isSwitchControlRunning,
             isAwake: isAwake,
@@ -57,10 +57,10 @@ struct PlayerView: View {
         .ignoresSafeArea(.keyboard)
         .background(.black)
         .accessibilityAction(.magicTap) { app.playback.toggle() }
-        .onChange(of: app.playback.failureMessage) { _, message in
-            guard let message else { return }
+        .onChange(of: app.playback.hasFailed) { _, hasFailed in
+            guard hasFailed else { return }
 
-            AccessibilityNotification.Announcement(message).post()
+            announce(PlaybackText.failure)
         }
         .defersSystemGestures(on: .bottom)
         .persistentSystemOverlays(visibility.isVisible || isShelfOpen ? .automatic : .hidden)

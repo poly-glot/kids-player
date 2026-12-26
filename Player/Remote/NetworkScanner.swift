@@ -3,6 +3,12 @@ import Observation
 
 @Observable
 final class NetworkScanner {
+    enum Phase {
+        case idle
+        case scanning
+        case finished
+    }
+
     enum Failure: Equatable {
         case notOnWiFi
         case localNetworkDenied
@@ -10,10 +16,13 @@ final class NetworkScanner {
 
     private static let concurrentProbes = 40
 
-    private(set) var isScanning = false
+    private(set) var phase = Phase.idle
     private(set) var progress: Double = 0
     private(set) var found: [DiscoveredServer] = []
     private(set) var failure: Failure?
+
+    var isScanning: Bool { phase == .scanning }
+    var foundNothing: Bool { phase == .finished && found.isEmpty && failure == nil }
 
     @ObservationIgnored private let findHosts: () -> [String]?
     @ObservationIgnored private var sweep: Task<Void, Never>?
@@ -33,7 +42,7 @@ final class NetworkScanner {
             return
         }
 
-        isScanning = true
+        phase = .scanning
         let sweep = Task { await probe(hosts.compactMap { ServerAddress(host: $0, port: port) }) }
         self.sweep = sweep
 
@@ -46,13 +55,13 @@ final class NetworkScanner {
         guard self.sweep == sweep else { return }
 
         self.sweep = nil
-        isScanning = false
+        phase = .finished
     }
 
     func cancel() {
         sweep?.cancel()
         sweep = nil
-        isScanning = false
+        phase = .idle
     }
 
     private func probe(_ addresses: [ServerAddress]) async {

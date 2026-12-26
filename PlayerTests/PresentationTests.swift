@@ -1,8 +1,8 @@
-import Foundation
+import SwiftUI
 import Testing
 @testable import Player
 
-struct PlayerUITests {
+struct PresentationTests {
     @Test func controlsFadeOnlyWhilePlayingAndIdle() {
         #expect(!ControlsVisibility().isVisible)
         #expect(ControlsVisibility(isAwake: true).isVisible)
@@ -23,6 +23,24 @@ struct PlayerUITests {
 
     @Test func openShelfAlwaysHidesControls() {
         #expect(!ControlsVisibility(isAwake: true, isPlaying: false, isShelfOpen: true).isVisible)
+    }
+
+    @Test func portraitKeepsTheVideoInItsStage() {
+        let layout = PlayerLayout(safeSize: CGSize(width: 390, height: 750), insets: EdgeInsets(top: 60, leading: 0, bottom: 34, trailing: 0))
+        let stage = CGRect(x: 0, y: 228, width: 390, height: 219)
+
+        #expect(layout.isPortrait)
+        #expect(layout.size == CGSize(width: 390, height: 844))
+        #expect(layout.videoFrame(stage: stage) == stage)
+        #expect(layout.margin == 18)
+    }
+
+    @Test func landscapeFillsTheScreenAndClearsTheNotch() {
+        let layout = PlayerLayout(safeSize: CGSize(width: 726, height: 369), insets: EdgeInsets(top: 0, leading: 59, bottom: 21, trailing: 59))
+
+        #expect(!layout.isPortrait)
+        #expect(layout.videoFrame(stage: .zero) == CGRect(x: 0, y: 0, width: 844, height: 390))
+        #expect(layout.margin == 59)
     }
 
     @Test func shelfFollowsTheFingerWithinItsHeight() {

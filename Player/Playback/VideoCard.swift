@@ -83,7 +83,7 @@ private struct VideoThumbnail: View {
                 RoundedRectangle(cornerRadius: 10)
                     .strokeBorder(.tint, lineWidth: isCurrent ? 3 : 0)
             }
-            .task(id: isDownloaded) { image = await app.library.thumbnail(for: video) }
+            .task(id: isDownloaded) { image = await app.thumbnails.image(for: video, at: app.library.localURL(for: video)) }
     }
 
     @ViewBuilder private var picture: some View {
