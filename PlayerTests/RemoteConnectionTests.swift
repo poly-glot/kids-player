@@ -39,6 +39,20 @@ struct RemoteConnectionTests {
         connection.disconnect()
     }
 
+    @Test func saysWhenTheServerCannotBeReached() async throws {
+        let server = try await WebSocketServer.start()
+        let address = try server.address
+        server.stop()
+        let connection = makeConnection(try makeDefaults())
+
+        connection.connect(to: address)
+        try await eventually { connection.hasFailed }
+        #expect(connection.status == .connecting)
+
+        connection.disconnect()
+        #expect(!connection.hasFailed)
+    }
+
     @Test func keepsRepliesInOrder() async throws {
         let server = try await WebSocketServer.start()
         defer { server.stop() }

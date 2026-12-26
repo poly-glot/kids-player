@@ -32,7 +32,7 @@ struct ServerView: View {
         }
         .onAppear(perform: prefill)
         .onChange(of: app.connection.status) { _, status in
-            announce(status.label)
+            announce(status.title)
         }
     }
 
@@ -61,8 +61,13 @@ struct ServerView: View {
 
     private var statusSection: some View {
         Section {
-            LabeledContent("Status", value: app.connection.status.label)
+            LabeledContent("Status", value: app.connection.status.title)
                 .accessibilityElement(children: .combine)
+
+            if app.connection.hasFailed {
+                Text("Cannot reach the server. Check the address, and that Player is allowed to use the local network.")
+                    .foregroundStyle(.secondary)
+            }
 
             if app.connection.status != .offline {
                 Button("Disconnect", role: .destructive) { app.connection.disconnect() }
@@ -305,16 +310,6 @@ private struct SyncSection: View {
 
 private func announce(_ message: String) {
     AccessibilityNotification.Announcement(message).post()
-}
-
-private extension RemoteConnection.Status {
-    var label: String {
-        switch self {
-        case .offline: "Offline"
-        case .connecting: "Connecting"
-        case .connected: "Connected"
-        }
-    }
 }
 
 private extension NetworkScanner.Failure {
