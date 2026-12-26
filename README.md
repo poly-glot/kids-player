@@ -45,7 +45,7 @@ In Docker the panel shows the container's address. Enter your computer's own add
 
 ### Running on Cloud Run
 
-The `player` service, the `player-import` job, their data bucket and the password secret are defined in the `firebase-cloud` repository (`terraform/apps/player.tf`). The password lives in Secret Manager as `player-panel-password` and never appears in Terraform or in this repository. Create the secret and give it a value before the service is first applied:
+The `player` service, its data bucket and the password secret are defined in the `firebase-cloud` repository (`terraform/apps/player.tf`). The password lives in Secret Manager as `player-panel-password` and never appears in Terraform or in this repository. Create the secret and give it a value before the service is first applied:
 
 ```sh
 terraform apply -target=module.apps.google_secret_manager_secret.player_panel_password
@@ -53,17 +53,41 @@ printf '%s' 'choose-one' | gcloud secrets versions add player-panel-password --d
 terraform apply
 ```
 
-Copy the `player_wif_provider` and `player_gcp_sa_email` outputs into this repository's `WIF_PROVIDER` and `GCP_SA_EMAIL` secrets. Every push to `main` that touches `server/` then builds the image and deploys it to the service and the job (`.github/workflows/deploy-server.yml`).
+Copy the `player_wif_provider` and `player_gcp_sa_email` outputs into this repository's `WIF_PROVIDER` and `GCP_SA_EMAIL` secrets. Every push to `main` that touches `server/` then builds the image and deploys it (`.github/workflows/deploy-server.yml`).
 
-Each YouTube import runs as its own execution of the `player-import` job, so it keeps going when the panel is closed or the service scales to zero. The job runs `PlayerServer import <video id>`, downloads to its own scratch space and leaves the finished video in `imports/` in the bucket. The service looks there every few seconds, and when it starts, and moves what it finds into the library. Without `IMPORT_JOB` set, as in Docker on your own computer, the server does the download itself.
+On Cloud Run the control panel works once you sign in. The iPhone app cannot use it yet: the app only connects to addresses on your own network, and the phone routes refuse any other host name unless the request comes from a signed-in panel. Uploads from the panel are limited to 32 MB there. Signing in again is needed after the service has been idle, because sessions are kept in memory.
 
-On Cloud Run the control panel and YouTube import work once you sign in. The iPhone app cannot use it yet: the app only connects to addresses on your own network, and the phone routes refuse any other host name unless the request comes from a signed-in panel. Uploads from the panel are limited to 32 MB there, so use YouTube import for anything larger. Signing in again is needed after the service has been idle, because sessions are kept in memory.
+### Downloading from YouTube
 
-### Importing from YouTube
+The server does not download from YouTube, because YouTube refuses requests from cloud servers. Download on your own computer with the Docker script, then upload the file in the panel:
 
-In the panel, paste a YouTube link or an 11-character video ID under **Videos** and choose **Import**. Watch, share (`youtu.be`), embed, Shorts, live and YouTube Kids links all work, and so does a pasted `<iframe>` embed snippet. The server downloads the video as an H.264 MP4 of up to 1080p, keeps YouTube's thumbnail for the panel, and adds it to the list when it is ready. `MAX_UPLOAD_MB` applies here too.
+```sh
+tools/youtube/download 'https://youtu.be/dQw4w9WgXcQ'
+```
 
-The Docker image includes `ffmpeg` and a pinned `yt-dlp` (`YT_DLP_VERSION` in `server/Dockerfile`; raise it when YouTube downloads start failing). Without Docker, install both on the computer that runs the server. Only import videos you have the right to keep a copy of.
+It accepts anything `yt-dlp` does: a link, a video ID, several at once, or extra `yt-dlp` options. Each video is saved as an H.264 MP4 of up to 1080p in `downloads/` in the folder you run it from; set `YOUTUBE_DOWNLOADS` to use another folder. The first run builds a small image with `yt-dlp`, `ffmpeg` and `deno`.
+
+**Updating.** YouTube changes often, and an old `yt-dlp` then stops working. Update it with:
+
+```sh
+tools/youtube/download -U
+```
+
+The update is kept between runs in the `player-yt-dlp` Docker volume.
+
+**Signing in with cookies.** If YouTube answers "Sign in to confirm you're not a bot", or the video is age-restricted or private, give the script the cookies of a signed-in browser:
+
+1. Sign in to YouTube in a private browser window and open `https://www.youtube.com/robots.txt` in that same tab.
+2. Export the cookies for `youtube.com` in Netscape format to a file, for example with the "Get cookies.txt LOCALLY" extension, then close the private window so the browser does not rotate them.
+3. Point the script at the file:
+
+```sh
+YOUTUBE_COOKIES=~/youtube-cookies.txt tools/youtube/download 'https://youtu.be/dQw4w9WgXcQ'
+```
+
+The cookie file gives access to that YouTube account, so keep it out of the repository and delete it when you are done. `--cookies-from-browser` does not work here, because the container cannot see your browser.
+
+Only download videos you have the right to keep a copy of.
 
 Things to know:
 
