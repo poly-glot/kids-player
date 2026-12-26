@@ -66,7 +66,7 @@ final class CommandRouterTests {
             try fixture.save("abcd", for: video(id))
         }
 
-        return AppModel(directory: fixture.directory, defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
+        return AppModel(directory: fixture.directory, defaults: try #require(UserDefaults(suiteName: UUID().uuidString)), deviceName: "Den iPhone")
     }
 
     private func load(_ id: String, commandID: Int = 1) -> RemoteCommand {
@@ -142,9 +142,8 @@ final class CommandRouterTests {
 
     @Test func helloNamesThePhone() throws {
         let app = try makeApp()
-        let router = CommandRouter(library: app.library, playback: app.playback, connection: app.connection, deviceName: "Den iPhone")
 
-        #expect(router.hello == .hello(device: "Den iPhone", state: router.state))
+        #expect(app.router.hello == .hello(device: "Den iPhone", state: app.router.state))
     }
 
     @Test(.timeLimit(.minutes(1))) func missingVideoIsDownloadedThenLoaded() async throws {
@@ -204,6 +203,33 @@ final class CommandRouterTests {
         #expect(app.playback.currentVideo?.id == "new")
     }
 
+    @Test func helloIsSentWhenTheSocketOpens() async throws {
+        let app = try makeApp()
+        let server = try await WebSocketServer.start()
+        defer { app.connection.disconnect(); server.stop() }
+
+        app.connect(to: try server.address)
+        try await eventually { server.texts.count == 1 }
+
+        #expect(server.replies.first?["type"] as? String == "hello")
+        #expect(server.replies.first?["device"] as? String == "Den iPhone")
+    }
+
+    @Test func commandsFromTheSocketAreAnswered() async throws {
+        let app = try makeApp()
+        let server = try await WebSocketServer.start()
+        defer { app.connection.disconnect(); server.stop() }
+        app.connect(to: try server.address)
+        try await eventually { server.texts.count == 1 }
+
+        server.send(#"{"id":4,"type":"setRepeat","mode":"one"}"#)
+        try await eventually { server.texts.count == 2 }
+
+        #expect(server.replies.last?["type"] as? String == "ok")
+        #expect(server.replies.last?["id"] as? Int == 4)
+        #expect(app.library.activeProfile.repeatMode == .one)
+    }
+
     @Test func replyNeverReachesAnotherServer() async throws {
         let app = try makeApp(missing: ["m"], kids: ["m"])
         let first = try await WebSocketServer.start(), second = try await WebSocketServer.start()
@@ -211,14 +237,15 @@ final class CommandRouterTests {
 
         app.connect(to: try first.address)
         try await eventually { first.texts.count == 1 }
-        let running = Task { await app.router.run(load("m", commandID: 7)) }
+        let old = try first.address
+        let running = Task { await app.router.run(load("m", commandID: 7), from: old) }
         try await eventually { first.texts.contains { $0.contains("downloading") } }
 
         app.connect(to: try second.address)
         try await eventually { second.texts.count == 1 }
         first.stop()
         await running.value
-        await app.router.run(RemoteCommand(id: 8, action: .getState))
+        await app.router.run(RemoteCommand(id: 8, action: .getState), from: try second.address)
         try await eventually { second.texts.count == 2 }
 
         #expect(!second.texts.contains { $0.contains(#""id":7"#) })
@@ -247,7 +274,7 @@ final class AppModelTests {
             try fixture.save("abcd", for: video(id))
         }
 
-        return AppModel(directory: fixture.directory, defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
+        return AppModel(directory: fixture.directory, defaults: try #require(UserDefaults(suiteName: UUID().uuidString)), deviceName: "Den iPhone")
     }
 
     @Test func launchCuesTheFirstPlayableVideoWithoutPlayingIt() throws {
@@ -301,6 +328,25 @@ final class AppModelTests {
 
         #expect(app.playback.currentVideo?.id == "m")
         #expect(!app.playback.isPlaying)
+    }
+
+    @Test func choosingAVideoPlaysDownloadsOrAsksForAServer() async throws {
+        let app = try makeApp(saved: ["a"], missing: ["m"], kids: ["a", "m"])
+        let server = try StubServer()
+        let address = try await server.start()
+        defer { app.connection.disconnect(); server.stop() }
+        server.route("/files/m", .init(stalls: true))
+
+        #expect(app.choice(for: video("a")) == .play)
+        #expect(app.choice(for: video("m")) == .needsServer)
+
+        app.connect(to: address)
+        #expect(app.choice(for: video("m")) == .download(from: address))
+
+        let download = Task { try await app.library.download("m", from: address) }
+        try await eventually { server.requestCount("/files/m") == 1 }
+        #expect(app.choice(for: video("m")) == .alreadyDownloading)
+        download.cancel()
     }
 
     @Test func connectingToAnotherServerStopsTheOldSync() async throws {

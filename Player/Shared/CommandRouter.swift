@@ -30,6 +30,7 @@ final class CommandRouter {
     private let connection: RemoteConnection
     private let deviceName: String
     private var loadNumber = 0
+    private var listener: Task<Void, Never>?
 
     init(library: LibraryStore, playback: PlaybackController, connection: RemoteConnection, deviceName: String) {
         self.library = library
@@ -37,10 +38,15 @@ final class CommandRouter {
         self.connection = connection
         self.deviceName = deviceName
 
-        connection.onCommand = { [weak self] command in
-            Task { await self?.run(command) }
+        listener = Task { [weak self, events = connection.events] in
+            for await event in events {
+                self?.handle(event)
+            }
         }
-        connection.makeHello = { [weak self] in self?.hello }
+    }
+
+    deinit {
+        listener?.cancel()
     }
 
     var hello: RemoteReply {
@@ -60,29 +66,37 @@ final class CommandRouter {
         )
     }
 
-    func run(_ command: RemoteCommand) async {
-        let sender = connection.server
-        let outcome = await reply(to: command)
+    func run(_ command: RemoteCommand, from sender: ServerAddress) async {
+        let outcome = await reply(to: command, from: sender)
 
         guard connection.server == sender else { return }
 
         connection.send(outcome)
     }
 
-    func reply(to command: RemoteCommand) async -> RemoteReply {
+    func reply(to command: RemoteCommand, from sender: ServerAddress? = nil) async -> RemoteReply {
         do {
-            return try await perform(command)
+            return try await perform(command, from: sender ?? connection.server)
         } catch {
             return .error(id: command.id, error as? RemoteFailure ?? .badRequest)
         }
     }
 
-    private func perform(_ command: RemoteCommand) async throws -> RemoteReply {
+    private func handle(_ event: RemoteConnection.Event) {
+        switch event {
+        case .opened:
+            connection.send(hello)
+        case let .command(command, sender):
+            Task { await run(command, from: sender) }
+        }
+    }
+
+    private func perform(_ command: RemoteCommand, from sender: ServerAddress?) async throws -> RemoteReply {
         switch command.action {
         case .getState:
             return .state(id: command.id, state)
         case let .load(videoID, position, autoplay):
-            try await load(videoID, position: position, autoplay: autoplay, commandID: command.id)
+            try await load(videoID, position: position, autoplay: autoplay, commandID: command.id, from: sender)
         case let .seek(position):
             try requireVideo()
             playback.seek(to: position)
@@ -106,7 +120,7 @@ final class CommandRouter {
             library.setRepeatMode(mode)
         case .sync:
             connection.send(.downloading(id: command.id))
-            try await sync()
+            try await sync(from: sender)
         }
 
         return .ok(id: command.id)
@@ -124,16 +138,18 @@ final class CommandRouter {
         )
     }
 
-    private func load(_ videoID: String, position: Double, autoplay: Bool, commandID: Int) async throws {
+    private func load(_ videoID: String, position: Double, autoplay: Bool, commandID: Int, from sender: ServerAddress?) async throws {
         guard let video = library.video(videoID) else { throw RemoteFailure.unknownVideo }
         guard library.activeProfile.videoIDs.contains(videoID) else { throw RemoteFailure.notInProfile }
 
         loadNumber += 1
-        let intent = LoadIntent(videoID: videoID, before: world)
+        var before = world
+        before.server = sender
+        let intent = LoadIntent(videoID: videoID, before: before)
 
         if !library.isDownloaded(videoID) {
             connection.send(.downloading(id: commandID))
-            try await download(videoID)
+            try await download(videoID, from: sender)
         }
 
         guard intent.isStillWanted(in: world) else { throw RemoteFailure.superseded }
@@ -141,8 +157,8 @@ final class CommandRouter {
         playback.load(video, position: position, autoplay: autoplay)
     }
 
-    private func download(_ videoID: String) async throws {
-        guard let server = connection.server else { throw RemoteFailure.downloadFailed }
+    private func download(_ videoID: String, from server: ServerAddress?) async throws {
+        guard let server else { throw RemoteFailure.downloadFailed }
 
         do {
             try await library.download(videoID, from: server)
@@ -151,8 +167,8 @@ final class CommandRouter {
         }
     }
 
-    private func sync() async throws {
-        guard let server = connection.server else { throw RemoteFailure.syncFailed }
+    private func sync(from server: ServerAddress?) async throws {
+        guard let server else { throw RemoteFailure.syncFailed }
 
         do {
             try await library.sync(from: server)

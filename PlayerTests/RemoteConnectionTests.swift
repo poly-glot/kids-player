@@ -12,18 +12,34 @@ struct RemoteConnectionTests {
         try #require(UserDefaults(suiteName: "remote-tests-\(UUID().uuidString)"))
     }
 
-    private func makeConnection(_ defaults: UserDefaults, timing: RemoteTiming = fast) -> RemoteConnection {
+    private final class Inbox {
+        var commands: [RemoteCommand] = []
+    }
+
+    private func makeConnection(
+        _ defaults: UserDefaults,
+        timing: RemoteTiming = fast,
+        inbox: Inbox = Inbox()
+    ) -> RemoteConnection {
         let connection = RemoteConnection(defaults: defaults, timing: timing)
-        connection.makeHello = { .ok(id: 0) }
+
+        Task { [events = connection.events, weak connection] in
+            for await event in events {
+                switch event {
+                case .opened: connection?.send(.ok(id: 0))
+                case let .command(command, _): inbox.commands.append(command)
+                }
+            }
+        }
+
         return connection
     }
 
     @Test func sendsHelloThenDeliversCommandsInOrder() async throws {
         let server = try await WebSocketServer.start()
         defer { server.stop() }
-        let connection = makeConnection(try makeDefaults())
-        var received: [RemoteCommand] = []
-        connection.onCommand = { received.append($0) }
+        let inbox = Inbox()
+        let connection = makeConnection(try makeDefaults(), inbox: inbox)
 
         connection.connect(to: try server.address)
         #expect(connection.status == .connecting)
@@ -33,8 +49,8 @@ struct RemoteConnectionTests {
 
         server.send(#"{"id":1,"type":"play"}"#)
         server.send(#"{"id":2,"type":"pause"}"#)
-        try await eventually { received.count == 2 }
-        #expect(received == [RemoteCommand(id: 1, action: .play), RemoteCommand(id: 2, action: .pause)])
+        try await eventually { inbox.commands.count == 2 }
+        #expect(inbox.commands == [RemoteCommand(id: 1, action: .play), RemoteCommand(id: 2, action: .pause)])
         connection.disconnect()
     }
 
@@ -178,9 +194,8 @@ struct RemoteConnectionTests {
             old.stop()
             new.stop()
         }
-        let connection = makeConnection(try makeDefaults())
-        var received: [Int] = []
-        connection.onCommand = { received.append($0.id) }
+        let inbox = Inbox()
+        let connection = makeConnection(try makeDefaults(), inbox: inbox)
         connection.connect(to: try old.address)
         try await eventually { connection.status == .connected }
 
@@ -190,10 +205,10 @@ struct RemoteConnectionTests {
         try await eventually { new.texts.count == 1 }
         old.dropClients()
         new.send(#"{"id":3,"type":"play"}"#)
-        try await eventually { !received.isEmpty }
+        try await eventually { !inbox.commands.isEmpty }
         try await Task.sleep(for: .milliseconds(100))
 
-        #expect(received == [3])
+        #expect(inbox.commands.map(\.id) == [3])
         #expect(connection.status == .connected)
         #expect(old.acceptedCount == 1)
         #expect(new.acceptedCount == 1)

@@ -18,6 +18,11 @@ final class RemoteConnection {
         }
     }
 
+    enum Event: Sendable {
+        case opened
+        case command(RemoteCommand, from: ServerAddress)
+    }
+
     private enum DefaultsKey {
         static let server = "remote.server"
         static let isDisconnectedByUser = "remote.isDisconnectedByUser"
@@ -30,17 +35,18 @@ final class RemoteConnection {
     private(set) var status: Status = .offline
     private(set) var server: ServerAddress?
 
-    @ObservationIgnored var onCommand: ((RemoteCommand) -> Void)?
-    @ObservationIgnored var makeHello: (() -> RemoteReply?)?
+    @ObservationIgnored let events: AsyncStream<Event>
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let timing: RemoteTiming
+    @ObservationIgnored private let eventSink: AsyncStream<Event>.Continuation
     @ObservationIgnored private var link: Task<Void, Never>?
     @ObservationIgnored private var openSocket: URLSessionWebSocketTask?
 
     init(defaults: UserDefaults, timing: RemoteTiming = RemoteTiming()) {
         self.defaults = defaults
         self.timing = timing
+        (events, eventSink) = AsyncStream.makeStream()
         server = defaults.data(forKey: DefaultsKey.server).flatMap {
             try? JSONDecoder().decode(ServerAddress.self, from: $0)
         }
@@ -49,6 +55,7 @@ final class RemoteConnection {
     deinit {
         link?.cancel()
         openSocket?.cancel()
+        eventSink.finish()
     }
 
     func connect(to server: ServerAddress) {
@@ -119,10 +126,7 @@ final class RemoteConnection {
     private func didOpen(_ socket: URLSessionWebSocketTask) {
         openSocket = socket
         status = .connected
-
-        guard let hello = makeHello?() else { return }
-
-        send(hello)
+        eventSink.yield(.opened)
     }
 
     private func didLoseSocket() {
@@ -140,6 +144,8 @@ final class RemoteConnection {
             return
         }
 
-        onCommand?(command)
+        guard let server else { return }
+
+        eventSink.yield(.command(command, from: server))
     }
 }

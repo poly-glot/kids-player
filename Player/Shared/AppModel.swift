@@ -3,6 +3,13 @@ import UIKit
 
 @Observable
 final class AppModel {
+    enum VideoChoice: Equatable {
+        case play
+        case alreadyDownloading
+        case download(from: ServerAddress)
+        case needsServer
+    }
+
     let library: LibraryStore
     let playback: PlaybackController
     let connection: RemoteConnection
@@ -10,7 +17,11 @@ final class AppModel {
     @ObservationIgnored let thumbnails = VideoThumbnails()
     @ObservationIgnored let router: CommandRouter
 
-    init(directory: URL = .applicationSupportDirectory.appending(path: "Library"), defaults: UserDefaults = .standard) {
+    init(
+        directory: URL = .applicationSupportDirectory.appending(path: "Library"),
+        defaults: UserDefaults = .standard,
+        deviceName: String = UIDevice.current.name
+    ) {
         library = LibraryStore(directory: directory)
         playback = PlaybackController(library: library)
         connection = RemoteConnection(defaults: defaults)
@@ -19,12 +30,20 @@ final class AppModel {
             library: library,
             playback: playback,
             connection: connection,
-            deviceName: UIDevice.current.name
+            deviceName: deviceName
         )
 
         library.onPlayableChange = { [weak playback] in playback?.profileChanged() }
         NowPlayingCenter.register { [weak playback] control in playback?.perform(control) }
         playback.profileChanged()
+    }
+
+    func choice(for video: Video) -> VideoChoice {
+        if library.isDownloaded(video.id) { return .play }
+        if library.downloadProgress[video.id] != nil { return .alreadyDownloading }
+        guard let server = connection.server else { return .needsServer }
+
+        return .download(from: server)
     }
 
     func connect(to server: ServerAddress) {

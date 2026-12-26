@@ -142,15 +142,17 @@ struct ShelfView<Drag: Gesture>: View {
     }
 
     private func choose(_ video: Video) {
-        if app.library.isDownloaded(video.id) {
+        switch app.choice(for: video) {
+        case .play:
             app.playback.load(video)
-            return close()
+            close()
+        case .alreadyDownloading:
+            break
+        case .needsServer:
+            notice = .serverNeeded(video)
+        case let .download(server):
+            Task { await download(video, from: server) }
         }
-
-        guard app.library.downloadProgress[video.id] == nil else { return }
-        guard let server = app.connection.server else { return notice = .serverNeeded(video) }
-
-        Task { await download(video, from: server) }
     }
 
     private func report(_ notice: Notice) {
