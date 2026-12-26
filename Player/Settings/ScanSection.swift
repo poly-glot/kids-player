@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct ScanSection: View {
+    private static let nothingFound = "No servers found"
+
     let port: String
     let reportError: (String) -> Void
     let choose: (DiscoveredServer) -> Void
@@ -14,7 +16,7 @@ struct ScanSection: View {
     var body: some View {
         Section {
             if app.scanner.isScanning {
-                ProgressView(value: min(max(app.scanner.progress, 0), 1)) {
+                ProgressView(value: app.scanner.progress) {
                     Text("Scanning")
                 }
 
@@ -29,7 +31,7 @@ struct ScanSection: View {
             }
 
             if app.scanner.foundNothing {
-                Text("No servers found")
+                Text(Self.nothingFound)
             }
 
             if let failure = app.scanner.failure {
@@ -54,14 +56,7 @@ struct ScanSection: View {
         let address = "\(server.address.host):\(server.address.port)"
 
         return Button { choose(server) } label: {
-            VStack(alignment: .leading) {
-                Text(server.name)
-                    .foregroundStyle(Color.primary)
-
-                Text(address)
-                    .font(.footnote)
-                    .foregroundStyle(Color.secondary)
-            }
+            DetailRow(title: server.name, detail: address)
         }
         .accessibilityLabel(server.name)
         .accessibilityValue(address)
@@ -69,7 +64,7 @@ struct ScanSection: View {
     }
 
     private func scan() {
-        guard let number = Int(port), (1...65_535).contains(number) else {
+        guard let number = Int(port), ServerAddress.ports.contains(number) else {
             reportError("The port is a number from 1 to 65535.")
             return
         }
@@ -91,7 +86,7 @@ struct ScanSection: View {
         let count = app.scanner.found.count
 
         guard count > 0 else {
-            announce("No servers found")
+            announce(Self.nothingFound)
             return
         }
 

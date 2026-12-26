@@ -81,38 +81,39 @@ actor PhoneRegistry {
             throw Abort(.notFound, reason: "That phone is no longer connected.")
         }
 
-        let numbered = number(command)
-        let text = try encode(numbered.command)
+        let commandID = nextCommandID()
+        let text = try text(of: command, numbered: commandID)
 
         return await withCheckedContinuation { continuation in
-            waiters[numbered.id] = Waiter(phoneID: phoneID, continuation: continuation)
+            waiters[commandID] = Waiter(phoneID: phoneID, continuation: continuation)
             phone.send(text)
 
             Task {
                 try? await Task.sleep(for: replyTimeout)
-                finish(numbered.id, with: .timedOut)
+                finish(commandID, with: .timedOut)
             }
         }
     }
 
     func requestStates() {
         for phone in phones.values {
-            guard let text = try? encode(number(PhoneCommand(type: .getState)).command) else { continue }
+            guard let text = try? text(of: PhoneCommand(type: .getState), numbered: nextCommandID()) else { continue }
 
             phone.send(text)
         }
     }
 
-    private func number(_ command: PhoneCommand) -> (id: Int, command: PhoneCommand) {
+    private func nextCommandID() -> Int {
         lastCommandID += 1
-        var numbered = command
-        numbered.id = lastCommandID
 
-        return (lastCommandID, numbered)
+        return lastCommandID
     }
 
-    private func encode(_ command: PhoneCommand) throws -> String {
-        String(decoding: try JSONEncoder().encode(command), as: UTF8.self)
+    private func text(of command: PhoneCommand, numbered id: Int) throws -> String {
+        var numbered = command
+        numbered.id = id
+
+        return try numbered.jsonText()
     }
 
     private func update(_ phoneID: UUID, device: String?, state: PlayerState) {

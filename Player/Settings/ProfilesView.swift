@@ -45,28 +45,12 @@ struct ProfilesView: View {
                 }
             }
         }
-        .alert(naming?.title ?? "", isPresented: isNaming, presenting: naming) { purpose in
+        .alert(naming?.title ?? "", isPresented: $naming.isPresent(), presenting: naming) { purpose in
             TextField("Name", text: $name)
                 .accessibilityLabel("Profile name")
 
             Button("Save") { save(purpose) }
             Button("Cancel", role: .cancel) {}
-        }
-    }
-
-    private var isNaming: Binding<Bool> {
-        Binding {
-            naming != nil
-        } set: { isPresented in
-            if !isPresented { naming = nil }
-        }
-    }
-
-    private var isDeleting: Binding<Bool> {
-        Binding {
-            deleting != nil
-        } set: { isPresented in
-            if !isPresented { deleting = nil }
         }
     }
 
@@ -86,7 +70,7 @@ struct ProfilesView: View {
                 Button("Delete \(active.name)", role: .destructive) { deleting = active }
                     .confirmationDialog(
                         "Delete \(deleting?.name ?? "")?",
-                        isPresented: isDeleting,
+                        isPresented: $deleting.isPresent(),
                         titleVisibility: .visible,
                         presenting: deleting
                     ) { profile in

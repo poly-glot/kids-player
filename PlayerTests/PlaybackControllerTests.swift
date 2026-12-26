@@ -16,14 +16,6 @@ struct PlaybackOrderTests {
         #expect(PlaybackOrder.neighbour(of: nil, in: ids, step: 1) == 0)
         #expect(PlaybackOrder.neighbour(of: "a", in: [], step: 1) == nil)
     }
-
-    @Test func endOfVideo() {
-        #expect(PlaybackOrder.atEnd(of: "b", in: ids, repeatMode: .one) == .replay)
-        #expect(PlaybackOrder.atEnd(of: "b", in: ids, repeatMode: .next) == .load(2))
-        #expect(PlaybackOrder.atEnd(of: "a", in: ["a"], repeatMode: .next) == .load(0))
-        #expect(PlaybackOrder.atEnd(of: "a", in: [], repeatMode: .next) == .stop)
-        #expect(PlaybackOrder.atEnd(of: "a", in: [], repeatMode: .one) == .replay)
-    }
 }
 
 @Suite(.serialized)

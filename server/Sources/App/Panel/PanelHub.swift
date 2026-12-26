@@ -64,9 +64,8 @@ final class PanelHub: Sendable {
     }
 
     private func send(_ event: PanelEvent, to sockets: some Sequence<WebSocket>) {
-        guard let data = try? JSONEncoder().encode(event) else { return }
+        guard let text = try? event.jsonText() else { return }
 
-        let text = String(decoding: data, as: UTF8.self)
         for socket in sockets {
             socket.send(text, promise: nil)
         }

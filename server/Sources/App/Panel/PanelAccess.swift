@@ -17,7 +17,7 @@ struct PanelAccess: AsyncMiddleware {
     }
 
     private func isFromThisComputer(_ request: Request) -> Bool {
-        let address = request.remoteAddress?.ipAddress ?? ""
+        let address = request.clientAddress
         let isLoopback = address.hasPrefix("127.") || address == "::1" || address.hasPrefix("::ffff:127.")
 
         return isLoopback && ["localhost", "127.0.0.1", "[::1]"].contains(request.hostname)

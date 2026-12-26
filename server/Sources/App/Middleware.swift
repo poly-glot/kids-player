@@ -7,6 +7,10 @@ extension Request {
 
         return String(host[..<colon])
     }
+
+    var clientAddress: String {
+        remoteAddress?.ipAddress ?? "unknown"
+    }
 }
 
 struct LocalNamesOnly: AsyncMiddleware {

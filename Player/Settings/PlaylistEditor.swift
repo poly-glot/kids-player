@@ -25,7 +25,7 @@ struct PlaylistEditor: View {
             }
 
             ForEach(Array(playlist.enumerated()), id: \.element.id) { index, video in
-                VideoRow(video: video, isDownloaded: app.library.isDownloaded(video.id))
+                DetailRow(title: video.title, detail: detail(video))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(video.title)
                     .accessibilityValue(spokenDetail(video, position: "\(index + 1) of \(playlist.count)"))
@@ -48,7 +48,7 @@ struct PlaylistEditor: View {
                 }
             }
         } header: {
-            Text("\(app.library.activeProfile.name) playlist")
+            Text(PlaybackText.playlistTitle(app.library.activeProfile))
         }
     }
 
@@ -62,7 +62,7 @@ struct PlaylistEditor: View {
                 ForEach(others) { video in
                     Button { app.library.setVideo(video.id, included: true) } label: {
                         HStack {
-                            VideoRow(video: video, isDownloaded: app.library.isDownloaded(video.id))
+                            DetailRow(title: video.title, detail: detail(video))
 
                             Spacer()
 
@@ -79,34 +79,18 @@ struct PlaylistEditor: View {
     }
 
     private func spokenDetail(_ video: Video, position: String? = nil) -> String {
-        let download = app.library.isDownloaded(video.id) ? nil : "Not downloaded"
+        let download = app.library.isDownloaded(video.id) ? nil : PlaybackText.notDownloaded
 
         return [PlaybackText.spoken(video.duration), download, position].compactMap(\.self).joined(separator: ", ")
     }
 
-    private func move(_ index: Int, to destination: Int) {
-        app.library.moveVideos(from: [index], to: destination)
-    }
-}
-
-private struct VideoRow: View {
-    let video: Video
-    let isDownloaded: Bool
-
-    var body: some View {
-        VStack(alignment: .leading) {
-            Text(video.title)
-                .foregroundStyle(Color.primary)
-
-            Text(detail)
-                .font(.footnote)
-                .foregroundStyle(Color.secondary)
-        }
-    }
-
-    private var detail: String {
+    private func detail(_ video: Video) -> String {
         let time = PlaybackText.clock(video.duration)
 
-        return isDownloaded ? time : "\(time), Not downloaded"
+        return app.library.isDownloaded(video.id) ? time : "\(time), \(PlaybackText.notDownloaded)"
+    }
+
+    private func move(_ index: Int, to destination: Int) {
+        app.library.moveVideos(from: [index], to: destination)
     }
 }

@@ -1,0 +1,11 @@
+import SwiftUI
+
+extension Binding {
+    func isPresent<Wrapped>() -> Binding<Bool> where Value == Wrapped? {
+        Binding<Bool> {
+            wrappedValue != nil
+        } set: { isPresented in
+            if !isPresented { wrappedValue = nil }
+        }
+    }
+}

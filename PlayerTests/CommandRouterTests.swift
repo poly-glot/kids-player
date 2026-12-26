@@ -2,9 +2,23 @@ import Foundation
 import Testing
 @testable import Player
 
+private extension AppModel {
+    func reply(to command: RemoteCommand) async -> RemoteReply {
+        await router.reply(to: command, from: connection.server)
+    }
+}
+
 nonisolated struct LoadIntentTests {
     private static let server = ServerAddress(host: "192.168.1.2", port: 9330)
-    private static let before = LoadIntent.World(loadNumber: 3, server: server, profileID: "kids", playlist: ["a", "m"], currentVideoID: "a")
+    private static let before = LoadIntent.World(
+        loadNumber: 3,
+        server: server,
+        isOffline: false,
+        profileID: "kids",
+        playlist: ["a", "m"],
+        currentVideoID: "a",
+        isPlaying: false
+    )
 
     private static func changed(_ change: (inout LoadIntent.World) -> Void) -> LoadIntent.World {
         var world = before
@@ -77,42 +91,42 @@ final class CommandRouterTests {
     func transportNeedsAVideo(action: RemoteCommand.Action) async throws {
         let app = try makeApp()
 
-        #expect(await app.router.reply(to: RemoteCommand(id: 5, action: action)) == .error(id: 5, .noVideo))
+        #expect(await app.reply(to: RemoteCommand(id: 5, action: action)) == .error(id: 5, .noVideo))
     }
 
     @Test(arguments: [RemoteCommand.Action.next, .previous])
     func steppingNeedsAPlaylist(action: RemoteCommand.Action) async throws {
         let app = try makeApp(missing: ["m"], kids: ["m"])
 
-        #expect(await app.router.reply(to: RemoteCommand(id: 5, action: action)) == .error(id: 5, .emptyPlaylist))
+        #expect(await app.reply(to: RemoteCommand(id: 5, action: action)) == .error(id: 5, .emptyPlaylist))
     }
 
     @Test func loadRefusesVideosItCannotPlay() async throws {
         let app = try makeApp(saved: ["a", "b"], kids: ["a"])
 
-        #expect(await app.router.reply(to: load("ghost")) == .error(id: 1, .unknownVideo))
-        #expect(await app.router.reply(to: load("b")) == .error(id: 1, .notInProfile))
+        #expect(await app.reply(to: load("ghost")) == .error(id: 1, .unknownVideo))
+        #expect(await app.reply(to: load("b")) == .error(id: 1, .notInProfile))
     }
 
     @Test func loadWithoutAServerCannotDownload() async throws {
         let app = try makeApp(missing: ["m"], kids: ["m"])
 
-        #expect(await app.router.reply(to: load("m")) == .error(id: 1, .downloadFailed))
-        #expect(await app.router.reply(to: RemoteCommand(id: 2, action: .sync)) == .error(id: 2, .syncFailed))
+        #expect(await app.reply(to: load("m")) == .error(id: 1, .downloadFailed))
+        #expect(await app.reply(to: RemoteCommand(id: 2, action: .sync)) == .error(id: 2, .syncFailed))
     }
 
     @Test func playIsRefusedForAVideoThatCannotPlay() async throws {
         let app = try makeApp(saved: ["a"], kids: ["a"])
         try await eventually { app.playback.hasFailed }
 
-        #expect(await app.router.reply(to: RemoteCommand(id: 3, action: .play)) == .error(id: 3, .playbackFailed))
+        #expect(await app.reply(to: RemoteCommand(id: 3, action: .play)) == .error(id: 3, .playbackFailed))
     }
 
     @Test func profileCommandsChangeTheProfileAndItsVideo() async throws {
         let app = try makeApp(saved: ["a"], kids: ["a"])
 
-        #expect(await app.router.reply(to: RemoteCommand(id: 1, action: .setProfile(profileID: "nobody"))) == .error(id: 1, .unknownProfile))
-        #expect(await app.router.reply(to: RemoteCommand(id: 2, action: .setProfile(profileID: "me"))) == .ok(id: 2))
+        #expect(await app.reply(to: RemoteCommand(id: 1, action: .setProfile(profileID: "nobody"))) == .error(id: 1, .unknownProfile))
+        #expect(await app.reply(to: RemoteCommand(id: 2, action: .setProfile(profileID: "me"))) == .ok(id: 2))
         #expect(app.library.activeProfile.id == "me")
         #expect(app.playback.currentVideo == nil)
     }
@@ -120,7 +134,7 @@ final class CommandRouterTests {
     @Test func repeatCommandIsSavedOnTheActiveProfile() async throws {
         let app = try makeApp()
 
-        #expect(await app.router.reply(to: RemoteCommand(id: 1, action: .setRepeat(mode: .one))) == .ok(id: 1))
+        #expect(await app.reply(to: RemoteCommand(id: 1, action: .setRepeat(mode: .one))) == .ok(id: 1))
         #expect(app.library.activeProfile.repeatMode == .one)
     }
 
@@ -137,7 +151,7 @@ final class CommandRouterTests {
             downloaded: ["a"]
         )
 
-        #expect(await app.router.reply(to: RemoteCommand(id: 9, action: .getState)) == .state(id: 9, expected))
+        #expect(await app.reply(to: RemoteCommand(id: 9, action: .getState)) == .state(id: 9, expected))
     }
 
     @Test func helloNamesThePhone() throws {
@@ -153,7 +167,7 @@ final class CommandRouterTests {
         defer { app.connection.disconnect(); server.stop() }
         server.route("/files/m", .init(body: Data("abcd".utf8)))
 
-        #expect(await app.router.reply(to: load("m")) == .ok(id: 1))
+        #expect(await app.reply(to: load("m")) == .ok(id: 1))
         #expect(app.playback.currentVideo?.id == "m")
     }
 
@@ -164,7 +178,7 @@ final class CommandRouterTests {
         defer { app.connection.disconnect(); server.stop() }
         server.route("/files/m", .init(body: Data("abcd".utf8)))
 
-        let running = Task { await app.router.reply(to: load("m")) }
+        let running = Task { await app.reply(to: load("m")) }
         while app.library.downloadProgress["m"] == nil { await Task.yield() }
         app.library.setVideo("m", included: false)
 
@@ -179,7 +193,7 @@ final class CommandRouterTests {
         defer { server.stop() }
         server.route("/files/m", .init(body: Data("abcd".utf8)))
 
-        let running = Task { await app.router.reply(to: load("m")) }
+        let running = Task { await app.reply(to: load("m")) }
         while app.library.downloadProgress["m"] == nil { await Task.yield() }
         app.connection.disconnect()
 
@@ -195,8 +209,8 @@ final class CommandRouterTests {
         server.route("/files/old", .init(body: Data("abcd".utf8)))
         server.route("/files/new", .init(body: Data("abcd".utf8)))
 
-        let first = Task { await app.router.reply(to: load("old")) }
-        let second = Task { await app.router.reply(to: load("new")) }
+        let first = Task { await app.reply(to: load("old")) }
+        let second = Task { await app.reply(to: load("new")) }
 
         #expect(await first.value == .error(id: 1, .superseded))
         #expect(await second.value == .ok(id: 1))

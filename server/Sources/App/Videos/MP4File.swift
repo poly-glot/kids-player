@@ -86,7 +86,7 @@ struct MP4File {
         try handle.seek(toOffset: offset)
         guard let data = try handle.read(upToCount: count), data.count == count else { throw Problem.incomplete }
 
-        return Data(data)
+        return data
     }
 
     private static func integer(_ bytes: Data) -> UInt64 {

@@ -2,13 +2,13 @@ import Foundation
 
 nonisolated struct LoadIntent: Equatable {
     struct World: Equatable {
-        var loadNumber = 0
+        var loadNumber: Int
         var server: ServerAddress?
-        var isOffline = false
-        var profileID = ""
-        var playlist: [String] = []
+        var isOffline: Bool
+        var profileID: String
+        var playlist: [String]
         var currentVideoID: String?
-        var isPlaying = false
+        var isPlaying: Bool
     }
 
     let videoID: String
@@ -74,9 +74,9 @@ final class CommandRouter {
         connection.send(outcome)
     }
 
-    func reply(to command: RemoteCommand, from sender: ServerAddress? = nil) async -> RemoteReply {
+    func reply(to command: RemoteCommand, from sender: ServerAddress?) async -> RemoteReply {
         do {
-            return try await perform(command, from: sender ?? connection.server)
+            return try await perform(command, from: sender)
         } catch {
             return .error(id: command.id, error as? RemoteFailure ?? .badRequest)
         }
@@ -120,7 +120,7 @@ final class CommandRouter {
             library.setRepeatMode(mode)
         case .sync:
             connection.send(.downloading(id: command.id))
-            try await sync(from: sender)
+            try await transfer(from: sender, orFail: .syncFailed) { try await library.sync(from: $0) }
         }
 
         return .ok(id: command.id)
@@ -149,7 +149,7 @@ final class CommandRouter {
 
         if !library.isDownloaded(videoID) {
             connection.send(.downloading(id: commandID))
-            try await download(videoID, from: sender)
+            try await transfer(from: sender, orFail: .downloadFailed) { try await library.download(videoID, from: $0) }
         }
 
         guard intent.isStillWanted(in: world) else { throw RemoteFailure.superseded }
@@ -157,23 +157,17 @@ final class CommandRouter {
         playback.load(video, position: position, autoplay: autoplay)
     }
 
-    private func download(_ videoID: String, from server: ServerAddress?) async throws {
-        guard let server else { throw RemoteFailure.downloadFailed }
+    private func transfer(
+        from server: ServerAddress?,
+        orFail failure: RemoteFailure,
+        _ work: (ServerAddress) async throws -> Void
+    ) async throws {
+        guard let server else { throw failure }
 
         do {
-            try await library.download(videoID, from: server)
+            try await work(server)
         } catch {
-            throw RemoteFailure.downloadFailed
-        }
-    }
-
-    private func sync(from server: ServerAddress?) async throws {
-        guard let server else { throw RemoteFailure.syncFailed }
-
-        do {
-            try await library.sync(from: server)
-        } catch {
-            throw RemoteFailure.syncFailed
+            throw failure
         }
     }
 

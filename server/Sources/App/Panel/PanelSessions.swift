@@ -14,9 +14,9 @@ final class PanelSessions: Sendable {
 
     func token(in request: Request) -> String? {
         guard let token = request.cookies[Self.cookieName]?.string else { return nil }
-        let expiry = expiries.withLockedValue { $0[token] }
+        guard let expiry = expiries.withLockedValue({ $0[token] }), expiry > .now else { return nil }
 
-        return expiry.map { $0 > .now } == true ? token : nil
+        return token
     }
 
     func start() -> HTTPCookies {

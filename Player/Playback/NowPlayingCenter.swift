@@ -21,12 +21,12 @@ enum NowPlayingCenter {
         ]
 
         for (command, control) in buttons {
-            add(to: command) { _ in control } handle: { handle($0) }
+            add(to: command, handle: handle) { _ in control }
         }
 
-        add(to: commands.changePlaybackPositionCommand) { event in
+        add(to: commands.changePlaybackPositionCommand, handle: handle) { event in
             (event as? MPChangePlaybackPositionCommandEvent).map { .seek($0.positionTime) }
-        } handle: { handle($0) }
+        }
     }
 
     static func publish(title: String, duration: Double, elapsed: Double, rate: Double) {
@@ -44,8 +44,8 @@ enum NowPlayingCenter {
 
     private static func add(
         to command: MPRemoteCommand,
-        control: @escaping @Sendable (MPRemoteCommandEvent) -> RemoteControl?,
-        handle: @escaping @MainActor @Sendable (RemoteControl) -> Void
+        handle: @escaping @MainActor @Sendable (RemoteControl) -> Void,
+        control: @escaping @Sendable (MPRemoteCommandEvent) -> RemoteControl?
     ) {
         command.removeTarget(nil)
         command.addTarget { @Sendable event in
