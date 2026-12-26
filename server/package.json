@@ -1,0 +1,6 @@
+{
+  "name": "player-control-panel",
+  "private": true,
+  "type": "module",
+  "scripts": { "test": "node --test 'Tests/PanelTests/*.test.mjs'" }
+}

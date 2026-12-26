@@ -1,0 +1,139 @@
+import Vapor
+
+struct PanelRoutes: RouteCollection {
+    private struct SessionStatus: Content {
+        let isSignedIn: Bool
+        let usesPassword: Bool
+    }
+
+    private struct SignIn: Content {
+        let password: String
+    }
+
+    private struct ServerDetails: Content {
+        let name: String
+        let port: Int
+        let addresses: [String]
+    }
+
+    private struct TitleChange: Content {
+        let title: String
+    }
+
+    let settings: Settings
+    let sessions: PanelSessions
+    let library: VideoLibrary
+    let phones: PhoneRegistry
+    let panels: PanelHub
+    let sockets: OpenSockets
+
+    private let limiter = SignInLimiter()
+
+    private var access: PanelAccess { PanelAccess(password: settings.password, sessions: sessions) }
+
+    func boot(routes: any RoutesBuilder) throws {
+        let api = routes.grouped("api").grouped(SameOriginOnly())
+
+        api.get("session", use: sessionStatus)
+        api.post("session", use: signIn)
+        api.delete("session", use: signOut)
+
+        let panel = api.grouped(access)
+        panel.get("server", use: serverDetails)
+        panel.get("videos") { _ in await library.all }
+        panel.on(.POST, "videos", body: .stream, use: upload)
+        panel.patch("videos", ":id", use: rename)
+        panel.delete("videos", ":id", use: delete)
+        panel.get("phones") { _ in await phones.summaries }
+        panel.post("phones", ":id", "commands", use: runCommand)
+        panel.webSocket("events", onUpgrade: watch)
+    }
+
+    @Sendable private func sessionStatus(_ request: Request) async -> SessionStatus {
+        SessionStatus(isSignedIn: access.isAllowed(request), usesPassword: settings.password != nil)
+    }
+
+    @Sendable private func signIn(_ request: Request) async throws -> Response {
+        let response = Response(status: .noContent)
+        guard let password = settings.password else { return response }
+
+        let attempt = try request.content.decode(SignIn.self).password
+        try await limiter.check(attempt, against: password, from: request.remoteAddress?.ipAddress ?? "unknown")
+        response.cookies = sessions.start()
+
+        return response
+    }
+
+    @Sendable private func signOut(_ request: Request) async -> Response {
+        let response = Response(status: .noContent)
+        guard let token = sessions.token(in: request) else { return response }
+
+        response.cookies = sessions.end(token)
+        sockets.close(ownedBy: token)
+
+        return response
+    }
+
+    @Sendable private func serverDetails(_ request: Request) async -> ServerDetails {
+        ServerDetails(name: settings.serverName, port: settings.port, addresses: LocalAddresses.current())
+    }
+
+    @Sendable private func upload(_ request: Request) async throws -> Response {
+        let title = try Video.validTitle(request.query["title"])
+        let video = try await VideoUpload(library: library, maximumBytes: settings.maximumUploadBytes)
+            .receive(request, title: title)
+        await panels.send(.videos(library.snapshot))
+
+        return try await video.encodeResponse(status: .created, for: request)
+    }
+
+    @Sendable private func rename(_ request: Request) async throws -> Video {
+        let title = try Video.validTitle(request.content.decode(TitleChange.self).title)
+        let video = try await library.rename(request.parameters.require("id"), to: title)
+        await panels.send(.videos(library.snapshot))
+
+        return video
+    }
+
+    @Sendable private func delete(_ request: Request) async throws -> HTTPStatus {
+        try await library.delete(request.parameters.require("id"))
+        await panels.send(.videos(library.snapshot))
+
+        return .noContent
+    }
+
+    @Sendable private func runCommand(_ request: Request) async throws -> CommandResult {
+        let phoneID = try request.parameters.require("id", as: UUID.self)
+        let command = try request.content.decode(PhoneCommand.self).validated()
+        let result = try await phones.run(command, on: phoneID)
+        await phones.requestStates()
+
+        return result
+    }
+
+    @Sendable private func watch(_ request: Request, _ socket: WebSocket) {
+        let id = UUID()
+        sockets.add(socket, id: id, owner: sessions.token(in: request))
+
+        Task {
+            await panels.join(id, socket: socket)
+            await panels.send(.videos(library.snapshot), to: id)
+            await panels.send(.phones(phones.snapshot), to: id)
+
+            try? await socket.onClose.get()
+            await panels.leave(id)
+        }
+    }
+}
+
+enum LocalAddresses {
+    static func current() -> [String] {
+        let devices = (try? System.enumerateDevices()) ?? []
+        let addresses = devices.compactMap(\.address)
+            .filter { $0.protocol == .inet }
+            .compactMap(\.ipAddress)
+            .filter { !$0.hasPrefix("127.") && !$0.hasPrefix("169.254.") }
+
+        return Array(Set(addresses)).sorted()
+    }
+}

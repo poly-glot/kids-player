@@ -1,0 +1,121 @@
+.now-playing {
+    --focus: var(--hero-ink);
+    background: var(--hero);
+    color: var(--hero-ink);
+    padding: 12px var(--gutter) clamp(28px, 4vw, 52px);
+}
+
+.guide {
+    display: grid;
+    gap: 16px;
+    max-width: 640px;
+    padding-block: clamp(20px, 5vw, 64px);
+}
+
+.guide h2 {
+    font-size: clamp(32px, 5vw, 48px);
+}
+
+.guide ol {
+    display: grid;
+    font-size: 18px;
+    gap: 8px;
+    padding-left: 24px;
+}
+
+.deck {
+    align-items: center;
+    display: grid;
+    gap: clamp(20px, 3vw, 44px);
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+    margin: auto;
+    max-width: 1320px;
+}
+
+.deck__screen {
+    aspect-ratio: 16 / 9;
+    background: #000;
+    border-radius: 18px;
+    color: #fff;
+    display: grid;
+    overflow: hidden;
+    place-items: center;
+}
+
+.deck__screen > * {
+    grid-area: 1 / 1;
+}
+
+.deck__screen video {
+    height: 100%;
+    object-fit: contain;
+    width: 100%;
+}
+
+.deck__screen p {
+    padding: 20px;
+    text-align: center;
+}
+
+.deck__controls {
+    display: grid;
+    gap: 20px;
+}
+
+.deck__controls h2 {
+    overflow-wrap: anywhere;
+}
+
+.deck__seek {
+    align-items: center;
+    display: grid;
+    font-variant-numeric: tabular-nums;
+    gap: 12px;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.deck__seek input {
+    accent-color: var(--hero-ink);
+    height: 44px;
+    margin: 0;
+    width: 100%;
+}
+
+.deck__transport {
+    align-items: center;
+    display: flex;
+    gap: clamp(6px, 1.4vw, 16px);
+}
+
+.deck__options {
+    align-items: end;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px;
+}
+
+.deck__options label {
+    display: grid;
+    flex: 1 1 150px;
+    gap: 4px;
+}
+
+.deck__options select {
+    background: var(--ground);
+    border: 0;
+    border-radius: var(--radius);
+    color: var(--ink);
+    min-height: 44px;
+    padding: 0 10px;
+    width: 100%;
+}
+
+@media (max-width: 860px) {
+    .deck {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .deck__transport {
+        justify-content: center;
+    }
+}

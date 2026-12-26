@@ -1,0 +1,76 @@
+import CryptoKit
+import Foundation
+import Network
+
+nonisolated struct Video: Codable, Identifiable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let duration: Double
+    let size: Int64
+    let url: String
+
+    var localFilename: String {
+        let digest = SHA256.hash(data: Data(id.utf8))
+        return digest.map { String(format: "%02x", $0) }.joined() + ".mp4"
+    }
+}
+
+nonisolated enum RepeatMode: String, Codable, Sendable {
+    case one
+    case next
+}
+
+nonisolated struct Profile: Codable, Identifiable, Hashable, Sendable {
+    let id: String
+    var name: String
+    var videoIDs: [String] = []
+    var repeatMode: RepeatMode = .next
+
+    static let starters = [Profile(id: "kids", name: "Kids"), Profile(id: "me", name: "Me")]
+}
+
+nonisolated struct ServerAddress: Codable, Hashable, Sendable {
+    static let defaultPort = 9330
+
+    let host: String
+    let port: Int
+
+    init?(host: String, port: Int) {
+        let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, (1...65_535).contains(port) else { return nil }
+        guard !trimmed.contains(":") || IPv6Address(trimmed) != nil else { return nil }
+
+        self.host = trimmed
+        self.port = port
+
+        guard makeURL(scheme: "http", path: "/") != nil else { return nil }
+    }
+
+    var infoURL: URL? { makeURL(scheme: "http", path: "/info") }
+    var videosURL: URL? { makeURL(scheme: "http", path: "/videos") }
+    var remoteURL: URL? { makeURL(scheme: "ws", path: "/remote") }
+
+    private func makeURL(scheme: String, path: String) -> URL? {
+        var components = URLComponents()
+        components.scheme = scheme
+        components.encodedHost = host.contains(":") ? "[\(host)]" : host
+        components.port = port
+        components.path = path
+
+        return components.url
+    }
+}
+
+nonisolated struct ServerInfo: Codable, Sendable {
+    static let expectedApp = "player-server"
+
+    let app: String
+    let name: String
+}
+
+nonisolated struct DiscoveredServer: Identifiable, Hashable, Sendable {
+    let name: String
+    let address: ServerAddress
+
+    var id: ServerAddress { address }
+}

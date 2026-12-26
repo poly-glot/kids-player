@@ -1,0 +1,89 @@
+import Vapor
+
+actor VideoLibrary {
+    private var videos: [Video]
+    private var revision = 0
+
+    private let indexURL: URL
+    private let mediaDirectory: URL
+    private let uploadsDirectory: URL
+
+    var all: [Video] { videos }
+
+    var snapshot: Snapshot<Video> { Snapshot(revision: revision, items: videos) }
+
+    init(directory: URL) throws {
+        indexURL = directory.appendingPathComponent("videos.json")
+        mediaDirectory = directory.appendingPathComponent("media", isDirectory: true)
+        uploadsDirectory = directory.appendingPathComponent("uploads", isDirectory: true)
+
+        let files = FileManager.default
+        try? files.removeItem(at: uploadsDirectory)
+        try files.createDirectory(at: mediaDirectory, withIntermediateDirectories: true)
+        try files.createDirectory(at: uploadsDirectory, withIntermediateDirectories: true)
+
+        guard files.fileExists(atPath: indexURL.path) else {
+            videos = []
+            return
+        }
+
+        videos = try JSONDecoder().decode([Video].self, from: Data(contentsOf: indexURL))
+    }
+
+    nonisolated func makeUploadURL() -> URL {
+        uploadsDirectory.appendingPathComponent(UUID().uuidString)
+    }
+
+    func file(named filename: String) -> URL? {
+        guard let video = videos.first(where: { $0.filename == filename }) else { return nil }
+
+        return mediaDirectory.appendingPathComponent(video.filename)
+    }
+
+    func add(_ upload: URL, title: String, duration: Double, size: Int64) throws -> Video {
+        let video = Video(id: Video.makeID(title: title), title: title, duration: duration, size: size)
+        let destination = mediaDirectory.appendingPathComponent(video.filename)
+        try FileManager.default.moveItem(at: upload, to: destination)
+
+        do {
+            try replace(with: videos + [video])
+        } catch {
+            try? FileManager.default.removeItem(at: destination)
+            throw error
+        }
+
+        return video
+    }
+
+    func rename(_ id: String, to title: String) throws -> Video {
+        let index = try index(of: id)
+        var changed = videos
+        changed[index].title = title
+        try replace(with: changed)
+
+        return changed[index]
+    }
+
+    func delete(_ id: String) throws {
+        let index = try index(of: id)
+        var remaining = videos
+        let removed = remaining.remove(at: index)
+        try replace(with: remaining)
+
+        try? FileManager.default.removeItem(at: mediaDirectory.appendingPathComponent(removed.filename))
+    }
+
+    private func index(of id: String) throws -> Int {
+        guard let index = videos.firstIndex(where: { $0.id == id }) else {
+            throw Abort(.notFound, reason: "That video is no longer on the server.")
+        }
+
+        return index
+    }
+
+    private func replace(with changed: [Video]) throws {
+        try JSONEncoder().encode(changed).write(to: indexURL, options: .atomic)
+        videos = changed
+        revision += 1
+    }
+}

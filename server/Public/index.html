@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Player control panel</title>
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles/tokens.css">
+<link rel="stylesheet" href="/styles/base.css">
+<link rel="stylesheet" href="/styles/atoms.css">
+<link rel="stylesheet" href="/features/sign-in/sign-in.css">
+<link rel="stylesheet" href="/features/phones/phones.css">
+<link rel="stylesheet" href="/features/now-playing/now-playing.css">
+<link rel="stylesheet" href="/features/library/library.css">
+<link rel="stylesheet" href="/features/uploads/uploads.css">
+<script type="module" src="/main.js"></script>
+</head>
+<body>
+<noscript><p class="page-message">The control panel needs JavaScript.</p></noscript>
+
+<main class="sign-in" id="sign-in" hidden>
+  <form class="sign-in__form">
+    <h1>Player control panel</h1>
+    <div data-part="local-only" hidden>
+      <p>This server has no password, so the panel only opens on the computer it runs on.</p>
+      <p>To use it from here, start the server with <code>PANEL_PASSWORD</code> set.</p>
+    </div>
+    <div data-part="fields">
+      <input type="text" name="username" value="player" autocomplete="username" hidden>
+      <label class="field" for="password">Password
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+      </label>
+      <button class="button button--dark" type="submit">Sign in</button>
+    </div>
+    <p class="sign-in__error" role="alert" data-part="error"></p>
+  </form>
+</main>
+
+<div id="panel" hidden>
+  <header class="phones" id="phones">
+    <h1 class="phones__name" data-part="name"></h1>
+    <label class="phones__picker" for="phone" data-part="picker" hidden>Phone
+      <select id="phone"></select>
+    </label>
+    <p class="phones__status" role="status" data-part="status"></p>
+    <button class="button button--quiet" type="button" data-part="sign-out" hidden>Sign out</button>
+  </header>
+
+  <main>
+    <section class="now-playing" id="now-playing" aria-label="Now playing">
+      <div class="guide" data-part="guide">
+        <h2>Connect your iPhone</h2>
+        <ol>
+          <li>Open Player on an iPhone on the same Wi-Fi.</li>
+          <li>Tap <strong>Offline</strong> at the top of the screen.</li>
+          <li>Scan the network, or enter <strong data-part="addresses"></strong>.</li>
+        </ol>
+        <p>This page changes as soon as the phone connects.</p>
+      </div>
+
+      <div class="deck" data-part="deck" hidden>
+        <div class="deck__screen">
+          <video data-part="mirror" muted playsinline preload="auto" aria-hidden="true" tabindex="-1"></video>
+          <p data-part="screen-message"></p>
+        </div>
+
+        <div class="deck__controls">
+          <h2 data-part="title"></h2>
+          <div class="deck__seek">
+            <span data-part="elapsed"></span>
+            <input type="range" min="0" step="1" value="0" aria-label="Position" data-part="seek">
+            <span data-part="total"></span>
+          </div>
+          <div class="deck__transport" data-part="transport">
+            <button class="round" type="button" data-command="previous" aria-label="Previous video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg></button>
+            <button class="round" type="button" data-skip="-10" aria-label="Back 10 seconds">−10</button>
+            <button class="round round--large" type="button" data-part="toggle"><svg viewBox="0 0 24 24" aria-hidden="true"><path data-part="toggle-icon"/></svg></button>
+            <button class="round" type="button" data-skip="10" aria-label="Forward 10 seconds">+10</button>
+            <button class="round" type="button" data-command="next" aria-label="Next video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h3v14h-3zM4 5v14l11-7z"/></svg></button>
+          </div>
+          <div class="deck__options">
+            <label for="profile">Profile <select id="profile"></select></label>
+            <label for="repeat">When a video ends
+              <select id="repeat"><option value="next">Play the next one</option><option value="one">Repeat it</option></select>
+            </label>
+            <button class="button button--dark" type="button" data-part="sync"></button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="library" id="library" aria-labelledby="library-title">
+      <div class="library__head">
+        <h2 id="library-title" tabindex="-1">Videos</h2>
+        <label class="library__search" for="search"><span class="visually-hidden">Search videos</span>
+          <input id="search" type="search" placeholder="Search videos" autocomplete="off">
+        </label>
+      </div>
+
+      <div class="uploads" id="uploads">
+        <label class="uploads__drop" for="files" data-part="drop">
+          <input class="visually-hidden" id="files" type="file" accept="video/mp4,.mp4" multiple>
+          <strong>Add MP4 videos</strong>
+          <span>Choose files, or drop them here</span>
+        </label>
+        <ul class="uploads__list" data-part="list"></ul>
+      </div>
+
+      <p class="library__empty" data-part="empty" hidden></p>
+      <ul class="library__list" data-part="list"></ul>
+    </section>
+  </main>
+</div>
+
+<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+
+<dialog class="dialog" id="rename" aria-labelledby="rename-heading">
+  <form method="dialog">
+    <h2 id="rename-heading">Rename video</h2>
+    <label class="field" for="rename-title">Title <input id="rename-title" maxlength="120" required autocomplete="off"></label>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" data-action="cancel">Cancel</button>
+      <button class="button button--dark" type="submit" value="confirm">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog class="dialog" id="delete" aria-labelledby="delete-heading">
+  <form method="dialog">
+    <h2 id="delete-heading">Delete “<span data-part="title"></span>”?</h2>
+    <p>It is removed from this server for good. Phones that already have it keep their copy.</p>
+    <div class="dialog__actions">
+      <button class="button button--quiet" type="button" data-action="cancel" autofocus>Cancel</button>
+      <button class="button button--danger" type="submit" value="confirm">Delete video</button>
+    </div>
+  </form>
+</dialog>
+
+<template id="video-row">
+  <li class="video">
+    <div class="video__thumb"><video muted playsinline preload="metadata" tabindex="-1" aria-hidden="true"></video><span data-part="duration"></span></div>
+    <div class="video__text"><h3 data-part="title"></h3><p data-part="detail"></p></div>
+    <div class="video__actions">
+      <button class="button button--accent" type="button" data-action="play">Play</button>
+      <button class="button button--quiet" type="button" data-action="rename">Rename</button>
+      <button class="button button--quiet" type="button" data-action="delete">Delete</button>
+    </div>
+  </li>
+</template>
+
+<template id="upload-row">
+  <li class="upload">
+    <div><strong data-part="title"></strong><span data-part="status"></span></div>
+    <progress max="1" value="0" data-part="progress"></progress>
+    <button class="button button--quiet" type="button" data-action="retry" hidden>Try again</button>
+    <button class="button button--quiet" type="button" data-action="remove">Cancel</button>
+  </li>
+</template>
+</body>
+</html>

@@ -1,0 +1,4 @@
+.build
+.swiftpm
+data
+node_modules

@@ -1,0 +1,33 @@
+.phones {
+    --focus: var(--hero-ink);
+    align-items: center;
+    background: var(--hero);
+    color: var(--hero-ink);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 20px;
+    padding: 16px max(var(--gutter), calc((100% - 1320px) / 2));
+}
+
+.phones__name {
+    flex: 1 1 200px;
+    font-size: 20px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.phones__picker {
+    align-items: center;
+    display: flex;
+    gap: 8px;
+}
+
+.phones__picker select {
+    background: var(--ground);
+    border: 0;
+    border-radius: var(--radius);
+    color: var(--ink);
+    max-width: 260px;
+    min-height: 44px;
+    padding: 0 10px;
+}

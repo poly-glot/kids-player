@@ -1,0 +1,123 @@
+.button {
+    border: 1px solid transparent;
+    border-radius: var(--radius);
+    font-weight: 600;
+    min-height: 44px;
+    padding: 0 16px;
+}
+
+.button--accent {
+    background: var(--accent);
+    color: var(--on-accent);
+}
+
+.button--dark {
+    background: #1b0905;
+    color: #fff;
+}
+
+.button--danger {
+    background: #b3261e;
+    color: #fff;
+}
+
+.button--quiet {
+    background: transparent;
+    border-color: currentColor;
+}
+
+.round {
+    background: #1b0905;
+    border: 0;
+    border-radius: 50%;
+    color: #fff;
+    display: grid;
+    font-weight: 600;
+    height: 52px;
+    padding: 0;
+    place-items: center;
+    width: 52px;
+}
+
+.round svg {
+    fill: currentColor;
+    width: 24px;
+}
+
+.round--large {
+    height: 76px;
+    width: 76px;
+}
+
+.round--large svg {
+    width: 36px;
+}
+
+.field {
+    display: grid;
+    font-weight: 600;
+    gap: 6px;
+}
+
+.field input {
+    background: var(--ground);
+    border: 1px solid var(--ink-soft);
+    border-radius: var(--radius);
+    color: var(--ink);
+    font-weight: 400;
+    min-height: 48px;
+    padding: 0 12px;
+    width: 100%;
+}
+
+.dialog {
+    background: var(--ground);
+    border: 0;
+    border-radius: 18px;
+    color: var(--ink);
+    max-width: min(440px, calc(100vw - 32px));
+    padding: 24px;
+    width: 100%;
+}
+
+.dialog::backdrop {
+    background: rgb(0 0 0 / 55%);
+}
+
+.dialog form {
+    display: grid;
+    gap: 18px;
+}
+
+.dialog h2 {
+    font-size: 22px;
+    overflow-wrap: anywhere;
+}
+
+.dialog__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    justify-content: flex-end;
+}
+
+.toasts {
+    bottom: 20px;
+    display: grid;
+    gap: 8px;
+    justify-items: center;
+    left: 16px;
+    pointer-events: none;
+    position: fixed;
+    right: 16px;
+}
+
+.toast {
+    background: #1b0905;
+    border: 1px solid #6b5750;
+    border-radius: var(--radius);
+    color: #fff;
+    max-width: 560px;
+    overflow-wrap: anywhere;
+    padding: 12px 18px;
+}

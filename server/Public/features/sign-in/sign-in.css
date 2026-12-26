@@ -1,0 +1,35 @@
+.sign-in {
+    --focus: var(--hero-ink);
+    background: var(--hero);
+    color: var(--hero-ink);
+    display: grid;
+    min-height: 100dvh;
+    padding: var(--gutter);
+    place-items: center;
+}
+
+.sign-in__form {
+    display: grid;
+    gap: 20px;
+    max-width: 400px;
+    width: 100%;
+}
+
+.sign-in__form > div {
+    display: grid;
+    gap: 16px;
+}
+
+.sign-in h1 {
+    font-size: clamp(32px, 6vw, 44px);
+    letter-spacing: -0.02em;
+    line-height: 1.05;
+}
+
+.sign-in__error:empty {
+    display: none;
+}
+
+.sign-in__error {
+    font-weight: 600;
+}

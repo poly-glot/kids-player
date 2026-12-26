@@ -1,0 +1,60 @@
+.uploads__drop {
+    background: var(--surface);
+    border: 2px dashed var(--ink-soft);
+    border-radius: 16px;
+    cursor: pointer;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+    padding: 20px;
+}
+
+.uploads__drop[data-over="true"] {
+    background: var(--accent);
+    border-style: solid;
+    color: var(--on-accent);
+}
+
+.uploads__drop:focus-within {
+    outline: 3px solid var(--focus);
+    outline-offset: 2px;
+}
+
+.upload {
+    align-items: center;
+    border-bottom: 1px solid var(--line);
+    display: grid;
+    gap: 12px;
+    grid-template-columns: minmax(0, 1fr) minmax(80px, 220px) auto auto;
+    padding-block: 12px;
+}
+
+.upload strong,
+.upload span {
+    display: block;
+    overflow-wrap: anywhere;
+}
+
+.upload span {
+    color: var(--ink-soft);
+}
+
+.upload[data-status="failed"] span {
+    color: var(--danger);
+}
+
+.upload progress {
+    accent-color: var(--accent);
+    width: 100%;
+}
+
+@media (max-width: 640px) {
+    .upload {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .upload progress {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+}

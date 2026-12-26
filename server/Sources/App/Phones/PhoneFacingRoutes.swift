@@ -1,0 +1,54 @@
+import Vapor
+
+struct PhoneFacingRoutes: RouteCollection {
+    private struct ServerInfo: Content {
+        let app: String
+        let name: String
+    }
+
+    private static let maximumMessageBytes = 1_048_576
+
+    let serverName: String
+    let library: VideoLibrary
+    let phones: PhoneRegistry
+    let sockets: OpenSockets
+
+    func boot(routes: any RoutesBuilder) throws {
+        routes.get("info") { _ in ServerInfo(app: "player-server", name: serverName) }
+        routes.get("videos") { _ in await library.all.map(PhoneVideo.init) }
+        routes.get("media", ":file", use: media)
+        routes.grouped(SameOriginOnly()).webSocket(
+            "remote",
+            maxFrameSize: .init(integerLiteral: Self.maximumMessageBytes),
+            onUpgrade: connect
+        )
+    }
+
+    @Sendable private func media(_ request: Request) async throws -> Response {
+        guard let filename = request.parameters.get("file"), let file = await library.file(named: filename) else {
+            throw Abort(.notFound)
+        }
+
+        return try await request.fileio.asyncStreamFile(at: file.path, mediaType: .init(type: "video", subType: "mp4"))
+    }
+
+    @Sendable private func connect(_ request: Request, _ socket: WebSocket) {
+        let id = UUID()
+        let address = request.remoteAddress?.ipAddress ?? "unknown"
+        let (messages, continuation) = AsyncStream<String>.makeStream()
+
+        sockets.add(socket, id: id)
+        socket.onText { _, text in continuation.yield(text) }
+        socket.onClose.whenComplete { _ in continuation.finish() }
+
+        Task {
+            await phones.connect(id, address: address) { socket.send($0, promise: nil) }
+
+            for await text in messages {
+                await phones.receive(text, from: id)
+            }
+
+            await phones.disconnect(id)
+        }
+    }
+}
