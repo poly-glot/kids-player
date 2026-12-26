@@ -31,7 +31,6 @@ const segment = encodeURIComponent;
 
 export const api = {
     deleteVideo: (id) => request('DELETE', `/videos/${segment(id)}`),
-    importFromYouTube: (source) => request('POST', '/videos/youtube', { source }),
     phones: () => request('GET', '/phones'),
     renameVideo: (id, title) => request('PATCH', `/videos/${segment(id)}`, { title }),
     runCommand: (phoneId, command) => request('POST', `/phones/${segment(phoneId)}/commands`, command),

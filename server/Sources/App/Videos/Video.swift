@@ -5,12 +5,8 @@ struct Video: Content, Equatable {
     var title: String
     let duration: Double
     let size: Int64
-    var thumbnail: String?
-
-    static let longestTitle = 120
 
     var filename: String { "\(id).mp4" }
-    var thumbnailFilename: String { "\(id).jpg" }
 
     static func makeID(title: String) -> String {
         let words = title
@@ -25,8 +21,8 @@ struct Video: Content, Equatable {
 
     static func validTitle(_ text: String?) throws -> String {
         let title = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard (1...longestTitle).contains(title.count) else {
-            throw Abort(.unprocessableEntity, reason: "Give the video a title of up to \(longestTitle) characters.")
+        guard (1...120).contains(title.count) else {
+            throw Abort(.unprocessableEntity, reason: "Give the video a title of up to 120 characters.")
         }
 
         return title

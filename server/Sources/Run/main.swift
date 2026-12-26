@@ -1,14 +1,6 @@
 import App
 import Vapor
 
-if CommandLine.arguments.dropFirst().first == "import" {
-    try await importFromYouTube(
-        CommandLine.arguments.dropFirst(2).first ?? "",
-        settings: Settings.fromEnvironment(directory: .detect())
-    )
-    exit(0)
-}
-
 var environment = try Environment.detect()
 try LoggingSystem.bootstrap(from: &environment)
 

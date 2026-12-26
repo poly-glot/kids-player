@@ -20,24 +20,6 @@
     outline-offset: 2px;
 }
 
-.uploads__youtube {
-    align-items: end;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 12px;
-    margin-top: 14px;
-}
-
-.uploads__youtube .field {
-    flex: 1 1 260px;
-}
-
-.uploads__youtube p {
-    color: var(--ink-soft);
-    flex-basis: 100%;
-    margin: 0;
-}
-
 .upload {
     align-items: center;
     border-bottom: 1px solid var(--line);
