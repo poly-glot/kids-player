@@ -52,7 +52,7 @@ struct PanelRoutes: RouteCollection {
         panel.post("videos", "youtube", use: importFromYouTube)
         panel.patch("videos", ":id", use: rename)
         panel.delete("videos", ":id", use: delete)
-        panel.get("phones") { _ in await phones.summaries }
+        panel.get("phones", use: currentPhones)
         panel.post("phones", ":id", "commands", use: runCommand)
         panel.boundedSocket("events", maximumMessageBytes: Self.maximumMessageBytes, onUpgrade: watch)
     }
@@ -120,6 +120,12 @@ struct PanelRoutes: RouteCollection {
         try await library.delete(request.parameters.require("id"))
 
         return .noContent
+    }
+
+    @Sendable private func currentPhones(_ request: Request) async -> [PhoneSummary] {
+        await phones.requestStates()
+
+        return await phones.summaries
     }
 
     @Sendable private func runCommand(_ request: Request) async throws -> CommandResult {

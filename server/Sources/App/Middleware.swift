@@ -42,6 +42,7 @@ struct SameOriginOnly: AsyncMiddleware {
     }
 
     private func matches(_ origin: String, _ request: Request) -> Bool {
+        if let publicHost = request.headers.first(name: "X-Forwarded-Host"), origin == "https://\(publicHost)" { return true }
         guard let host = request.headers.first(name: .host) else { return false }
 
         return origin == "http://\(host)" || origin == "https://\(host)"
@@ -60,7 +61,7 @@ struct SecurityHeaders: AsyncMiddleware {
         response.headers.replaceOrAdd(name: "X-Content-Type-Options", value: "nosniff")
 
         if response.headers[.cacheControl].isEmpty {
-            response.headers.add(name: .cacheControl, value: "no-cache")
+            response.headers.add(name: .cacheControl, value: "private, no-cache")
         }
 
         return response

@@ -156,6 +156,30 @@ struct ServerTests {
         }
     }
 
+    @Test func onlyTheForwardedSiteMayCallThePanel() async throws {
+        try await withServer { $0.password = "secret" } _: { app in
+            var headers: HTTPHeaders = ["Host": "something.run.app", "Origin": "https://x.web.app", "X-Forwarded-Host": "x.web.app"]
+            try await expect(.ok, from: call(app, .GET, "/api/session", headers: headers))
+
+            headers.replaceOrAdd(name: "X-Forwarded-Host", value: "y.web.app")
+            try await expect(.forbidden, from: call(app, .GET, "/api/session", headers: headers))
+        }
+    }
+
+    @Test func forwardedHostOpensNothingElse() async throws {
+        try await withServer { app in
+            let headers: HTTPHeaders = ["Host": "something.run.app", "X-Forwarded-Host": "localhost"]
+            try await expect(.misdirectedRequest, from: call(app, .GET, "/videos", headers: headers))
+            try await expect(.unauthorized, from: call(app, .GET, "/api/videos", headers: headers))
+        }
+    }
+
+    @Test func eventsWithoutAnUpgradeAreRefusedAtOnce() async throws {
+        try await withServer { app in
+            try await expect(.upgradeRequired, from: call(app, .GET, "/api/events"))
+        }
+    }
+
     @Test func passwordSignInAndSignOut() async throws {
         try await withServer { $0.password = "correct horse" } _: { app in
             try await expect(.unauthorized, from: call(app, .GET, "/api/videos"))
@@ -163,7 +187,8 @@ struct ServerTests {
 
             let signedIn = try await call(app, .POST, "/api/session", body: Data(#"{"password":"correct horse"}"#.utf8))
             let cookie = try #require(signedIn.headers.first(name: .setCookie))
-            #expect(cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"))
+            #expect(cookie.hasPrefix("__session=") && cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"))
+            #expect(signedIn.headers.first(name: .cacheControl) == "private, no-cache")
 
             let headers: HTTPHeaders = ["Host": "localhost", "Cookie": String(cookie.prefix { $0 != ";" })]
             try await expect(.ok, from: call(app, .GET, "/api/videos", headers: headers))
