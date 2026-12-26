@@ -17,7 +17,7 @@ cd server
 PANEL_PASSWORD='choose-one' swift run -c release PlayerServer serve --env production
 ```
 
-Open `http://localhost:9330`. In the app, tap **Offline** and scan, or enter the address shown on that page.
+Open `http://localhost:9330`. In the app, tap **Offline** and enter the address shown on that page.
 
 Without `PANEL_PASSWORD` the panel only opens on the computer the server runs on. Phones can still connect.
 

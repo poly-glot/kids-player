@@ -69,11 +69,4 @@ extension AppModel {
         playback.seek(to: playback.duration / 2)
     }
 }
-
-nonisolated extension DiscoveredServer {
-    static let previews: [DiscoveredServer] = [("Studio Mac", "192.168.1.20"), ("Living Room", "192.168.1.34")]
-        .compactMap { name, host in
-            ServerAddress(host: host, port: ServerAddress.defaultPort).map { DiscoveredServer(name: name, address: $0) }
-        }
-}
 #endif

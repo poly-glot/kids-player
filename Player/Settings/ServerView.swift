@@ -15,10 +15,6 @@ struct ServerView: View {
             Form {
                 addressSection
                 statusSection
-                ScanSection(port: scanPort, reportError: report) { server in
-                    fill(from: server.address)
-                    connect()
-                }
                 SyncSection()
             }
             .scrollDismissesKeyboard(.interactively)
@@ -87,10 +83,6 @@ struct ServerView: View {
         guard let number = port.isEmpty ? ServerAddress.defaultPort(for: host) : Int(port) else { return nil }
 
         return ServerAddress(host: host, port: number)
-    }
-
-    private var scanPort: String {
-        port.isEmpty || enteredServer?.isPublic == true ? String(ServerAddress.defaultPort) : port
     }
 
     private var unreachable: String {
