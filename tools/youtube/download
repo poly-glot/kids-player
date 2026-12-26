@@ -1,0 +1,22 @@
+#!/bin/sh
+set -eu
+
+here="$(cd "$(dirname "$0")" && pwd)"
+downloads="${YOUTUBE_DOWNLOADS:-$PWD/downloads}"
+image=player-youtube
+
+docker image inspect "$image" >/dev/null 2>&1 || docker build --quiet --tag "$image" "$here"
+mkdir -p "$downloads"
+
+if [ -n "${YOUTUBE_COOKIES:-}" ]; then
+    exec docker run --rm \
+        --volume player-yt-dlp:/opt/yt-dlp \
+        --volume "$downloads:/downloads" \
+        --volume "$YOUTUBE_COOKIES:/cookies.txt" \
+        "$image" --cookies /cookies.txt "$@"
+fi
+
+exec docker run --rm \
+    --volume player-yt-dlp:/opt/yt-dlp \
+    --volume "$downloads:/downloads" \
+    "$image" "$@"
