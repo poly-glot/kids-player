@@ -10,7 +10,7 @@ private extension AppModel {
 }
 
 nonisolated struct LoadIntentTests {
-    private static let server = ServerAddress(host: "192.168.1.2", port: 9330)
+    private static let server = ServerAddress(host: "player.example", port: 443)
     private static let before = LoadIntent.World(
         loadNumber: 3,
         server: server,
@@ -33,7 +33,7 @@ nonisolated struct LoadIntentTests {
 
     @Test(arguments: [
         changed { $0.loadNumber = 4 },
-        changed { $0.server = ServerAddress(host: "192.168.1.9", port: 9330) },
+        changed { $0.server = ServerAddress(host: "other.example", port: 443) },
         changed { $0.isOffline = true },
         changed { $0.profileID = "me" },
         changed { $0.playlist = ["a"] },

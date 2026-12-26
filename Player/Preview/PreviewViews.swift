@@ -49,7 +49,7 @@ struct PreviewLayout<Content: View>: View {
 extension AppModel {
     func showConnection(
         _ status: RemoteConnection.Status,
-        host: String = "192.168.1.20",
+        host: String = ServerAddress.suggestedHost,
         signInFailure: SignInFailure? = nil
     ) {
         let server = ServerAddress(host: host, port: ServerAddress.defaultPort(for: host))

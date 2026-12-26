@@ -42,7 +42,7 @@ struct ServerView: View {
             field(String(localized: "Port"), placeholder: String(ServerAddress.defaultPort(for: host)), text: $port)
                 .keyboardType(.numberPad)
 
-            if let enteredServer, enteredServer.isPublic {
+            if let enteredServer {
                 let isSaved = app.access.hasPassword(for: enteredServer)
                 let passwordPlaceholder = isSaved ? String(localized: "Saved") : String(localized: "Control panel password")
 
@@ -59,7 +59,7 @@ struct ServerView: View {
         } header: {
             Text("Address")
         } footer: {
-            Text("Use a web address such as \(ServerAddress.suggestedHost), an IP address or a .local name. Leave the port empty for the usual one.")
+            Text("Use a web address such as \(ServerAddress.suggestedHost). Leave the port empty for the usual one.")
         }
     }
 
@@ -80,18 +80,16 @@ struct ServerView: View {
     }
 
     private var enteredServer: ServerAddress? {
-        guard let number = port.isEmpty ? ServerAddress.defaultPort(for: host) : Int(port) else { return nil }
+        guard let number = port.isEmpty ? ServerAddress.defaultPort(for: host) : Int(port),
+            let server = ServerAddress(host: host, port: number),
+            server.isPublic
+        else { return nil }
 
-        return ServerAddress(host: host, port: number)
+        return server
     }
 
     private var unreachable: String {
-        let advice =
-            app.connection.server?.isPublic == true
-            ? String(localized: "your internet connection")
-            : String(localized: "that Player is allowed to use the local network")
-
-        return String(localized: "Cannot reach the server. Check the address, and \(advice).")
+        String(localized: "Cannot reach the server. Check the address, and your internet connection.")
     }
 
     private func field(_ label: String, placeholder: String, text: Binding<String>, isSecure: Bool = false) -> some View {
@@ -126,16 +124,16 @@ struct ServerView: View {
 
     private func connect() {
         guard let server = enteredServer else {
-            report(String(localized: "Check the address and port. The port is a number from 1 to 65535."))
+            report(String(localized: "Enter a web address such as \(ServerAddress.suggestedHost). The port is a number from 1 to 65535."))
             return
         }
 
-        if server.isPublic, !password.isEmpty, !app.access.setPassword(password, for: server) {
+        if !password.isEmpty, !app.access.setPassword(password, for: server) {
             report(String(localized: "The password could not be saved on this iPhone. Try again."))
             return
         }
 
-        guard !server.isPublic || app.access.hasPassword(for: server) else {
+        guard app.access.hasPassword(for: server) else {
             report(SignInFailure.passwordNeeded.explanation)
             return
         }

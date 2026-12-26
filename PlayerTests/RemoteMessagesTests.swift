@@ -102,24 +102,24 @@ struct RemoteMessagesTests {
 
     @Test(arguments: [0, -1, 65_536, 70_000])
     func addressRefusesPortsOutOfRange(port: Int) {
-        #expect(ServerAddress(host: "192.168.1.2", port: port) == nil)
+        #expect(ServerAddress(host: "player.junaid.guru", port: port) == nil)
     }
 
-    @Test func addressTrimsSpacesAndAcceptsLocalNames() {
-        #expect(ServerAddress(host: " Studio-Mac.local ", port: 9330)?.host == "Studio-Mac.local")
+    @Test(arguments: ["192.168.1.2", "fe80::1", "Studio-Mac.local", "::1"])
+    func addressRefusesTheLocalNetwork(host: String) {
+        #expect(ServerAddress(host: host, port: 9330) == nil)
     }
 
     @Test func addressBuildsEachServerURL() {
-        let address = ServerAddress(host: "192.168.1.2", port: 9330)
+        let address = ServerAddress(host: "127.0.0.1", port: 9330)
 
-        #expect(address?.infoURL?.absoluteString == "http://192.168.1.2:9330/info")
-        #expect(address?.videosURL?.absoluteString == "http://192.168.1.2:9330/videos")
-        #expect(address?.remoteURL?.absoluteString == "ws://192.168.1.2:9330/remote")
-        #expect(ServerAddress(host: "fe80::1", port: 9330)?.infoURL?.absoluteString == "http://[fe80::1]:9330/info")
+        #expect(address?.infoURL?.absoluteString == "http://127.0.0.1:9330/info")
+        #expect(address?.videosURL?.absoluteString == "http://127.0.0.1:9330/videos")
+        #expect(address?.remoteURL?.absoluteString == "ws://127.0.0.1:9330/remote")
     }
 
-    @Test(arguments: ["192.168.1.2", "fe80::1", "Studio-Mac.local", "localhost"])
-    func localAddressesUsePlainHTTP(host: String) {
+    @Test(arguments: ["127.0.0.1", "localhost"])
+    func thisMachineUsesPlainHTTP(host: String) {
         let address = ServerAddress(host: host, port: ServerAddress.defaultPort(for: host))
 
         #expect(address?.isPublic == false)
@@ -140,9 +140,9 @@ struct RemoteMessagesTests {
     }
 
     @Test func addressSavedByAnOlderVersionStillOpens() throws {
-        let saved = Data(#"{"host":"192.168.1.2","port":9330}"#.utf8)
+        let saved = Data(#"{"host":"player.junaid.guru","port":443}"#.utf8)
 
-        #expect(try JSONDecoder().decode(ServerAddress.self, from: saved) == ServerAddress(host: "192.168.1.2", port: 9330))
+        #expect(try JSONDecoder().decode(ServerAddress.self, from: saved) == ServerAddress(host: "player.junaid.guru", port: 443))
     }
 
     @Test(

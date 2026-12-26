@@ -1,6 +1,6 @@
 # Player
 
-An iPhone app that plays MP4 videos stored on the phone, and takes remote commands from a server on your local network or on the web.
+An iPhone app that plays MP4 videos stored on the phone, and takes remote commands from a server on the web.
 
 ## Run the app
 
@@ -17,7 +17,7 @@ cd server
 PANEL_PASSWORD='choose-one' swift run -c release PlayerServer serve --env production
 ```
 
-Open `http://localhost:9330`. In the app, tap **Offline** and enter the address shown on that page.
+Open `http://localhost:9330` for the panel. The app itself connects only to a server with a public HTTPS address: in the app, tap **Offline** and enter that address and the panel password.
 
 Without `PANEL_PASSWORD` the panel only opens on the computer the server runs on. Phones can still connect.
 
@@ -192,8 +192,6 @@ The server's `/info` and `/videos` routes and `/media/<file>.mp4` (with Range su
 ## Limits
 
 - Remote commands work only while the app is open. iOS stops apps in the background, so the phone cannot be controlled when the app is closed or suspended.
-- The first time the app looks for the server on your network, iOS asks for local network permission. Allow it, or the app cannot find the server.
-- Unless the server has a public web address, the phone and the server must be on the same network, and the server must not be blocked by a firewall on port 9330.
 - The test server is for development. It has no authentication and should not be exposed beyond your own network.
-- An IP address such as 192.168.1.20, a `.local` name or `localhost` is reached over plain HTTP, on port 9330 unless you enter another. Any other name, such as `player.junaid.guru` or `nas.lan`, is reached over HTTPS, on port 443 unless you enter another, and needs the panel password.
+- The app connects only to a public web address, such as `player.junaid.guru`, over HTTPS on port 443 unless you enter another, and needs the panel password. IP addresses and `.local` names are refused, so a server on your own network, including the test server, needs a public HTTPS address in front of it.
 - Keep the app open while videos download. Locking the phone can stop a sync; sync again to fetch what is missing.

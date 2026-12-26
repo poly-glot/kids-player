@@ -219,7 +219,7 @@ struct VideoDownloaderTests {
 
     @Test(.timeLimit(.minutes(1))) func aTransferLeftRunningFromAnotherServerIsReplaced() async throws {
         try await withSite { site in
-            let other = try #require(ServerAddress(host: "192.0.2.1", port: 9330))
+            let other = try #require(ServerAddress(host: "other.example", port: 443))
             site.server.route("/files/a", .init(stalls: true), .init(body: Data("aaaa".utf8)))
             let outdated = try site.startUnattended(site.transfer(from: other))
             try await eventually { site.server.requestCount("/files/a") == 1 }
@@ -233,7 +233,7 @@ struct VideoDownloaderTests {
 
     @Test(.timeLimit(.minutes(1))) func changingServerStopsOnlyTransfersLeftFromOthers() async throws {
         try await withSite { site in
-            let other = try #require(ServerAddress(host: "192.0.2.1", port: 9330))
+            let other = try #require(ServerAddress(host: "other.example", port: 443))
             site.server.route("/files/a", .init(stalls: true))
             site.server.route("/files/b", .init(stalls: true))
             let kept = try site.startUnattended(site.transfer("a"))
