@@ -1,6 +1,5 @@
 import CryptoKit
 import Foundation
-import Network
 
 nonisolated struct Video: Codable, Identifiable, Hashable, Sendable {
     let id: String
@@ -49,7 +48,7 @@ nonisolated struct ServerAddress: Codable, Hashable, Sendable {
     init?(host: String, port: Int) {
         let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
         let isPublic = Self.isPublicName(trimmed)
-        guard isPublic || Self.isLocal(trimmed), Self.ports.contains(port) else { return nil }
+        guard isPublic || Self.isLoopback(trimmed), Self.ports.contains(port) else { return nil }
 
         self.host = isPublic ? trimmed.lowercased() : trimmed
         self.port = port
@@ -61,17 +60,12 @@ nonisolated struct ServerAddress: Codable, Hashable, Sendable {
         isPublicName(host.trimmingCharacters(in: .whitespacesAndNewlines)) ? httpsPort : defaultPort
     }
 
-    private static func isLocal(_ host: String) -> Bool {
-        if host.contains(":") { return !host.contains("%") && IPv6Address(host) != nil }
-        if IPv4Address(host) != nil { return true }
-
-        let name = host.lowercased()
-
-        return name == "localhost" || (name.hasSuffix(".local") && isDomainName(name))
+    private static func isLoopback(_ host: String) -> Bool {
+        host == "127.0.0.1" || host.lowercased() == "localhost"
     }
 
     private static func isPublicName(_ host: String) -> Bool {
-        !isLocal(host) && isDomainName(host)
+        !host.lowercased().hasSuffix(".local") && isDomainName(host)
     }
 
     private static func isDomainName(_ host: String) -> Bool {
@@ -92,7 +86,7 @@ nonisolated struct ServerAddress: Codable, Hashable, Sendable {
     private func makeURL(scheme: String, path: String) -> URL? {
         var components = URLComponents()
         components.scheme = scheme
-        components.encodedHost = host.contains(":") ? "[\(host)]" : host
+        components.encodedHost = host
         components.port = port == (isPublic ? Self.httpsPort : Self.httpPort) ? nil : port
         components.path = path
 
