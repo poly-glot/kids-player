@@ -89,9 +89,9 @@ struct RemoteMessagesTests {
     }
 
     @Test(arguments: [
-        " ", "192.168.1.2:9330", "http://192.168.1.2", "my server", "192.168.1.2/", "fe80::1%en0", "nas.lan", "example.com", ".local"
+        " ", "192.168.1.2:9330", "http://192.168.1.2", "my server", "192.168.1.2/", "fe80::1%en0", ".local", "nas", "300.1.1.1", "example.com:443", "https://example.com", "example.com/", "-a.example.com", "a..com"
     ])
-    func addressRefusesHostsThatAreNotLocal(host: String) {
+    func addressRefusesAnythingButAHostName(host: String) {
         #expect(ServerAddress(host: host, port: 9330) == nil)
     }
 
@@ -111,6 +111,54 @@ struct RemoteMessagesTests {
         #expect(address?.videosURL?.absoluteString == "http://192.168.1.2:9330/videos")
         #expect(address?.remoteURL?.absoluteString == "ws://192.168.1.2:9330/remote")
         #expect(ServerAddress(host: "fe80::1", port: 9330)?.infoURL?.absoluteString == "http://[fe80::1]:9330/info")
+    }
+
+    @Test(arguments: ["192.168.1.2", "fe80::1", "Studio-Mac.local", "localhost"])
+    func localAddressesUsePlainHTTP(host: String) {
+        let address = ServerAddress(host: host, port: ServerAddress.defaultPort(for: host))
+
+        #expect(address?.isPublic == false)
+        #expect(address?.port == 9330)
+        #expect(address?.infoURL?.scheme == "http")
+        #expect(address?.remoteURL?.scheme == "ws")
+    }
+
+    @Test func publicNamesUseHTTPSAndLeaveOutTheUsualPort() {
+        let host = " Player.Junaid.guru "
+        let address = ServerAddress(host: host, port: ServerAddress.defaultPort(for: host))
+
+        #expect(address?.isPublic == true)
+        #expect(address?.sessionURL?.absoluteString == "https://player.junaid.guru/api/session")
+        #expect(address?.videosURL?.absoluteString == "https://player.junaid.guru/videos")
+        #expect(address?.remoteURL?.absoluteString == "wss://player.junaid.guru/remote")
+        #expect(ServerAddress(host: "nas.lan", port: 8443)?.infoURL?.absoluteString == "https://nas.lan:8443/info")
+    }
+
+    @Test func addressSavedByAnOlderVersionStillOpens() throws {
+        let saved = Data(#"{"host":"192.168.1.2","port":9330}"#.utf8)
+
+        #expect(try JSONDecoder().decode(ServerAddress.self, from: saved) == ServerAddress(host: "192.168.1.2", port: 9330))
+    }
+
+    @Test(arguments: [
+        ("player-1.a.run.app", "player-1.a.run.app"), ("192.168.1.2", nil), ("studio.local", nil),
+        ("localhost", nil), ("evil.example/x", nil), ("a.run.app:8080", nil), (nil, nil)
+    ] as [(String?, String?)])
+    func directHostMustBeAPublicName(direct: String?, expected: String?) {
+        #expect(ServerInfo(app: "player-server", name: "", direct: direct).directAddress?.host == expected)
+    }
+
+    @Test(arguments: [
+        ("https://a.example:443/x", "https://a.example/videos", true),
+        ("https://a.example/x", "https://a.example/videos", true),
+        ("https://b.example/x", "https://a.example/videos", false),
+        ("https://a.example:8443/x", "https://a.example/videos", false),
+        ("http://a.example:443/x", "https://a.example/videos", false),
+        ("http://192.168.1.2/x", "http://192.168.1.2:80/videos", true),
+        ("http://192.168.1.2/x", "http://192.168.1.2:9330/videos", false)
+    ])
+    func transfersStayOnTheirServer(url: String, origin: String, isAllowed: Bool) throws {
+        #expect(TransferDelegate.isAllowed(try #require(URL(string: url)), origin: try #require(URL(string: origin))) == isAllowed)
     }
 
     @Test func filenameNeverLeavesItsFolder() {

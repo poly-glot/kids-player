@@ -141,8 +141,8 @@ nonisolated final class StubServer: @unchecked Sendable {
 
     private let listener: NWListener
     private let lock = NSLock()
-    private var routes: [String: Response] = [:]
-    private var requests: [String: Int] = [:]
+    private var routes: [String: [Response]] = [:]
+    private var requests: [String: [String]] = [:]
     private var held: [NWConnection] = []
 
     init() throws {
@@ -170,12 +170,18 @@ nonisolated final class StubServer: @unchecked Sendable {
         lock.withLock { held.forEach { $0.cancel() } }
     }
 
-    func route(_ path: String, _ response: Response) {
-        lock.withLock { routes[path] = response }
+    func route(_ path: String, _ responses: Response...) {
+        lock.withLock { routes[path] = responses }
+    }
+
+    func cookies(_ path: String) -> [String?] {
+        lock.withLock { requests[path, default: []] }.map { request in
+            request.split(separator: "\r\n").first { $0.hasPrefix("Cookie: ") }.map { String($0.dropFirst(8)) }
+        }
     }
 
     func requestCount(_ path: String) -> Int {
-        lock.withLock { requests[path, default: 0] }
+        lock.withLock { requests[path, default: []].count }
     }
 
     private func serve(_ connection: NWConnection) {
@@ -183,15 +189,19 @@ nonisolated final class StubServer: @unchecked Sendable {
         connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, _, _ in
             guard let self, let data else { return }
 
-            let words = String(decoding: data, as: UTF8.self).split(separator: " ")
+            let request = String(decoding: data, as: UTF8.self)
+            let words = request.split(separator: " ")
             guard words.count > 1 else { return }
 
             let path = String(words[1])
             let response = lock.withLock {
-                requests[path, default: 0] += 1
+                requests[path, default: []].append(request)
                 held.append(connection)
 
-                return routes[path] ?? Response(status: "404 Not Found")
+                let responses = routes[path, default: [Response(status: "404 Not Found")]]
+                if responses.count > 1 { routes[path] = Array(responses.dropFirst()) }
+
+                return responses[0]
             }
             let length = response.body.count + (response.stalls ? 1000 : 0)
             let head = "HTTP/1.1 \(response.status)\r\n\(response.headers)Content-Length: \(length)\r\nConnection: close\r\n\r\n"

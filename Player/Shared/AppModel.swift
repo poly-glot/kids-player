@@ -10,6 +10,7 @@ final class AppModel {
         case needsServer
     }
 
+    let access: ServerAccess
     let library: LibraryStore
     let playback: PlaybackController
     let connection: RemoteConnection
@@ -22,9 +23,10 @@ final class AppModel {
         defaults: UserDefaults = .standard,
         deviceName: String = UIDevice.current.name
     ) {
-        library = LibraryStore(directory: directory)
+        access = ServerAccess()
+        library = LibraryStore(directory: directory, access: access)
         playback = PlaybackController(library: library)
-        connection = RemoteConnection(defaults: defaults)
+        connection = RemoteConnection(defaults: defaults, access: access)
         scanner = NetworkScanner()
         router = CommandRouter(
             library: library,

@@ -21,6 +21,7 @@ final class LibraryStore {
     @ObservationIgnored var onPlayableChange: (() -> Void)?
     @ObservationIgnored private var announcedPlayable: [String] = []
 
+    private let access: ServerAccess
     private let file: LibraryFile
     private let videosDirectory: URL
 
@@ -57,7 +58,8 @@ final class LibraryStore {
 
     var hasSaveFailed: Bool { saving != .working }
 
-    init(directory: URL) {
+    init(directory: URL, access: ServerAccess = ServerAccess()) {
+        self.access = access
         file = LibraryFile(url: directory.appending(path: "library.json"))
         videosDirectory = directory.appending(path: "Videos", directoryHint: .isDirectory)
 
@@ -262,7 +264,9 @@ final class LibraryStore {
     }
 
     private func performSync(from server: ServerAddress) async throws {
-        let incoming = try await VideoServer(address: server, session: session).videos()
+        let incoming = try await access.perform(on: server) { route in
+            try await VideoServer(route: route, session: session).videos()
+        }
 
         try Task.checkCancellation()
         merge(incoming)
@@ -330,8 +334,10 @@ final class LibraryStore {
         downloadProgress[id] = 0
         defer { downloadProgress[id] = nil }
 
-        let temporary = try await VideoServer(address: server, session: session).download(video) { fraction in
-            Task { @MainActor in self.report(fraction, for: id) }
+        let temporary = try await access.perform(on: server) { route in
+            try await VideoServer(route: route, session: session).download(video) { fraction in
+                Task { @MainActor in self.report(fraction, for: id) }
+            }
         }
         defer { try? FileManager.default.removeItem(at: temporary) }
 

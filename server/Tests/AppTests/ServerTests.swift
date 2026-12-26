@@ -173,6 +173,23 @@ struct ServerTests {
         }
     }
 
+    @Test func infoNamesTheDirectHostOnlyBehindAForwarder() async throws {
+        try await withServer { app in
+            func info(_ headers: HTTPHeaders) async throws -> String {
+                String(buffer: try await call(app, .GET, "/info", headers: headers).body ?? ByteBuffer())
+            }
+
+            let forwarded = try await info(["Host": "localhost:9330", "X-Forwarded-Host": "player.example"])
+            #expect(forwarded.contains(#""direct":"localhost:9330""#))
+
+            let same = try await info(["Host": "localhost", "X-Forwarded-Host": "localhost"])
+            #expect(!same.contains("direct"))
+
+            let plain = try await info(["Host": "localhost"])
+            #expect(!plain.contains("direct"))
+        }
+    }
+
     @Test func eventsWithoutAnUpgradeAreRefusedAtOnce() async throws {
         try await withServer { app in
             try await expect(.upgradeRequired, from: call(app, .GET, "/api/events"))

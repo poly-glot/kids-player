@@ -4,6 +4,7 @@ struct PhoneFacingRoutes: RouteCollection {
     private struct ServerInfo: Content {
         let app: String
         let name: String
+        let direct: String?
     }
 
     private static let maximumMessageBytes = 1_048_576
@@ -17,11 +18,22 @@ struct PhoneFacingRoutes: RouteCollection {
     func boot(routes: any RoutesBuilder) throws {
         let local = routes.grouped(LocalNamesOnly(sessions: sessions))
 
-        local.get("info") { _ in ServerInfo(app: "player-server", name: serverName) }
+        local.get("info") { request in
+            ServerInfo(app: "player-server", name: serverName, direct: Self.directHost(of: request))
+        }
         local.get("videos") { _ in await library.all.map(PhoneVideo.init) }
         local.get("media", ":file", use: media)
         local.grouped(SameOriginOnly())
             .boundedSocket("remote", maximumMessageBytes: Self.maximumMessageBytes, onUpgrade: connect)
+    }
+
+    private static func directHost(of request: Request) -> String? {
+        guard let forwardedHost = request.headers.first(name: "X-Forwarded-Host"),
+              let host = request.headers.first(name: .host),
+              host != forwardedHost
+        else { return nil }
+
+        return host
     }
 
     @Sendable private func media(_ request: Request) async throws -> Response {
