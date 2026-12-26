@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 nonisolated struct VideoServer {
     let route: ServerRoute
@@ -17,22 +18,13 @@ nonisolated struct VideoServer {
             }
     }
 
-    func download(_ video: Video, onProgress: @escaping @Sendable (Double) -> Void) async throws -> URL {
+    func request(for video: Video) throws -> URLRequest {
         guard let base = route.address.videosURL,
-              let url = URL(string: video.url, relativeTo: base)?.absoluteURL,
-              TransferDelegate.isAllowed(url, origin: base)
+            let url = URL(string: video.url, relativeTo: base)?.absoluteURL,
+            TransferDelegate.isAllowed(url, origin: base)
         else { throw URLError(.unsupportedURL) }
 
-        let delegate = TransferDelegate(origin: base, expectedBytes: video.size, onProgress: onProgress)
-        let (temporary, response) = try await session.download(for: route.request(for: url), delegate: delegate)
-        let isComplete = response.httpStatus == 200 && temporary.fileSize == video.size
-
-        guard isComplete else {
-            try? FileManager.default.removeItem(at: temporary)
-            throw response.failure
-        }
-
-        return temporary
+        return route.request(for: url)
     }
 }
 
@@ -48,20 +40,20 @@ nonisolated private struct ListEntry: Decodable {
     let video: Video?
 
     init(from decoder: any Decoder) throws {
-        video = try? Video(from: decoder)
+        do {
+            video = try Video(from: decoder)
+        } catch {
+            Log.library.error("Skipped an unreadable entry in the server's video list")
+            video = nil
+        }
     }
 }
 
-nonisolated final class TransferDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+nonisolated final class TransferDelegate: NSObject, URLSessionTaskDelegate {
     private let origin: URL
-    private let expectedBytes: Int64
-    private let onProgress: (@Sendable (Double) -> Void)?
-    private var observation: NSKeyValueObservation?
 
-    init(origin: URL, expectedBytes: Int64 = 0, onProgress: (@Sendable (Double) -> Void)? = nil) {
+    init(origin: URL) {
         self.origin = origin
-        self.expectedBytes = expectedBytes
-        self.onProgress = onProgress
     }
 
     static func isAllowed(_ url: URL, origin: URL) -> Bool {
@@ -71,16 +63,6 @@ nonisolated final class TransferDelegate: NSObject, URLSessionTaskDelegate, @unc
 
         return url.host()?.lowercased() == origin.host()?.lowercased()
             && (url.port ?? defaultPort) == (origin.port ?? defaultPort)
-    }
-
-    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
-        guard let onProgress else { return }
-
-        observation = task.observe(\.countOfBytesReceived) { [expectedBytes] task, _ in
-            guard task.countOfBytesReceived <= expectedBytes else { return task.cancel() }
-
-            onProgress(Double(task.countOfBytesReceived) / Double(expectedBytes))
-        }
     }
 
     func urlSession(

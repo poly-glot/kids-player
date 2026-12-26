@@ -136,11 +136,12 @@ struct PlayerView: View {
         DragGesture(minimumDistance: 12, coordinateSpace: .global)
             .updating($dragDistance) { drag, distance, _ in distance = drag.translation.height }
             .onEnded { drag in
-                setShelf(open: ShelfPosition.settlesOpen(
-                    isOpen: isShelfOpen,
-                    predicted: drag.predictedEndTranslation.height,
-                    height: layout.shelfHeight
-                ))
+                setShelf(
+                    open: ShelfPosition.settlesOpen(
+                        isOpen: isShelfOpen,
+                        predicted: drag.predictedEndTranslation.height,
+                        height: layout.shelfHeight
+                    ))
             }
     }
 
@@ -178,8 +179,40 @@ struct PlayerView: View {
     private func announceCurrentVideo(replacing previous: Video?) {
         guard let title = app.playback.currentVideo?.title, previous != nil || app.playback.isPlaying else { return }
 
-        var announcement = AttributedString("Now playing, \(title)")
+        var announcement = AttributedString(String(localized: "Now playing, \(title)"))
         announcement.accessibilitySpeechAnnouncementPriority = .high
         AccessibilityNotification.Announcement(announcement).post()
     }
 }
+
+#if DEBUG
+#Preview("Empty library") {
+    PreviewApp(.empty) { _ in
+        PlayerView()
+    }
+}
+
+#Preview("Nothing downloaded") {
+    PreviewApp(.noneDownloaded) { _ in
+        PlayerView()
+    }
+}
+
+#Preview("Video ready") {
+    PreviewApp(.downloaded) { _ in
+        PlayerView()
+    }
+}
+
+#Preview("Video ready, landscape", traits: .landscapeLeft) {
+    PreviewApp(.downloaded) { _ in
+        PlayerView()
+    }
+}
+
+#Preview("Video cannot be played") {
+    PreviewApp(.unplayable) { _ in
+        PlayerView()
+    }
+}
+#endif

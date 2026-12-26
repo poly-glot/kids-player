@@ -24,26 +24,26 @@ struct NoVideoView: View {
                 .controlSize(.large)
         } else if app.library.videos.isEmpty {
             prompt(
-                "No videos yet",
+                String(localized: "No videos yet"),
                 symbol: "film.stack",
-                detail: "Open the server screen to connect and sync your videos.",
-                button: "Open server",
+                detail: String(localized: "Open the server screen to connect and sync your videos."),
+                button: String(localized: "Open server"),
                 action: openServer
             )
         } else if app.library.playlist.isEmpty {
             prompt(
-                "This playlist is empty",
+                String(localized: "This playlist is empty"),
                 symbol: "person.crop.rectangle.stack",
-                detail: "Choose the videos for \(app.library.activeProfile.name).",
-                button: "Choose videos",
+                detail: String(localized: "Choose the videos for \(app.library.activeProfile.name)."),
+                button: String(localized: "Choose videos"),
                 action: openProfiles
             )
         } else {
             prompt(
-                "Nothing is playing",
+                String(localized: "Nothing is playing"),
                 symbol: "play.rectangle",
-                detail: "Pick a video from the playlist.",
-                button: "Pick a video",
+                detail: String(localized: "Pick a video from the playlist."),
+                button: String(localized: "Pick a video"),
                 action: openShelf
             )
         }
@@ -85,3 +85,29 @@ struct NoVideoView: View {
         .multilineTextAlignment(.center)
     }
 }
+
+#if DEBUG
+#Preview("No videos yet") {
+    PreviewApp(.empty) { _ in
+        NoVideoView(openServer: {}, openProfiles: {}, openShelf: {})
+    }
+}
+
+#Preview("Empty playlist") {
+    PreviewApp(.emptyPlaylist) { _ in
+        NoVideoView(openServer: {}, openProfiles: {}, openShelf: {})
+    }
+}
+
+#Preview("Nothing is playing") {
+    PreviewApp(.noneDownloaded) { _ in
+        NoVideoView(openServer: {}, openProfiles: {}, openShelf: {})
+    }
+}
+
+#Preview("Getting your videos") {
+    PreviewApp(.empty, prepare: { $0.showSync() }) { _ in
+        NoVideoView(openServer: {}, openProfiles: {}, openShelf: {})
+    }
+}
+#endif

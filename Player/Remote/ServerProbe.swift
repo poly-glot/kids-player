@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import os
 
 nonisolated struct ServerProbe: Sendable {
     enum Outcome: Sendable {
@@ -37,9 +38,14 @@ nonisolated struct ServerProbe: Sendable {
         case .open: break
         }
 
-        guard let info = try? await fetchInfo(), info.app == ServerInfo.expectedApp else { return .nothing }
+        do {
+            guard let info = try await fetchInfo(), info.app == ServerInfo.expectedApp else { return .nothing }
 
-        return .found(DiscoveredServer(name: displayName(info.name), address: address))
+            return .found(DiscoveredServer(name: displayName(info.name), address: address))
+        } catch {
+            Log.remote.debug("No server info from \(address.host, privacy: .private(mask: .hash)): \(error.logCode, privacy: .public)")
+            return .nothing
+        }
     }
 
     private func reachability() async -> Reachability {

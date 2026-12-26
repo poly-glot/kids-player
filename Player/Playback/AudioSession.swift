@@ -1,11 +1,22 @@
 import AVFoundation
 import Combine
+import os
 
 nonisolated enum AudioSession {
     static func activate() {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .moviePlayback)
-        try? session.setActive(true)
+
+        do {
+            try session.setCategory(.playback, mode: .moviePlayback)
+        } catch {
+            Log.playback.error("Audio session category failed: \(error.logCode, privacy: .public) \(error.localizedDescription, privacy: .public)")
+        }
+
+        do {
+            try session.setActive(true)
+        } catch {
+            Log.playback.error("Audio session activation failed: \(error.logCode, privacy: .public) \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     static var resumeRequests: AnyPublisher<Void, Never> {
@@ -30,7 +41,7 @@ nonisolated enum AudioSession {
     private static func endsWithResume(_ notification: Notification) -> Bool {
         let info = notification.userInfo
         guard let type = info?[AVAudioSessionInterruptionTypeKey] as? UInt,
-              let options = info?[AVAudioSessionInterruptionOptionKey] as? UInt
+            let options = info?[AVAudioSessionInterruptionOptionKey] as? UInt
         else { return false }
 
         return AVAudioSession.InterruptionType(rawValue: type) == .ended

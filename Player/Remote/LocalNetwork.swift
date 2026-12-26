@@ -1,5 +1,6 @@
 import Foundation
 import Network
+import os
 
 nonisolated enum LocalNetwork {
     #if targetEnvironment(simulator)
@@ -25,7 +26,10 @@ nonisolated enum LocalNetwork {
 
     private static func wifiAddress() -> String? {
         var first: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&first) == 0 else { return nil }
+        guard getifaddrs(&first) == 0 else {
+            Log.remote.error("Listing network interfaces failed: errno \(errno, privacy: .public)")
+            return nil
+        }
         defer { freeifaddrs(first) }
 
         return sequence(first: first, next: { $0?.pointee.ifa_next })
@@ -50,7 +54,10 @@ nonisolated enum LocalNetwork {
         let result = getnameinfo(
             address, socklen_t(address.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST
         )
-        guard result == 0 else { return nil }
+        guard result == 0 else {
+            Log.remote.error("Reading the interface address failed: \(result, privacy: .public)")
+            return nil
+        }
 
         return host.withUnsafeBufferPointer { $0.baseAddress.map { String(cString: $0) } }
     }

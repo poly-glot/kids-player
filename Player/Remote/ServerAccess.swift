@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 nonisolated enum SignInFailure: Error {
     case passwordNeeded
@@ -26,7 +27,10 @@ nonisolated struct ServerRoute: Equatable, Sendable {
         guard let url else { throw URLError(.badURL) }
 
         let (data, response) = try await session.data(for: request(for: url), delegate: TransferDelegate(origin: url))
-        guard response.httpStatus == 200 else { throw response.failure }
+        guard response.httpStatus == 200 else {
+            Log.access.error("Request failed: status \(response.httpStatus ?? 0, privacy: .public)")
+            throw response.failure
+        }
 
         return data
     }
@@ -65,6 +69,7 @@ final class ServerAccess {
         do {
             return try await attempt(on: server, work)
         } catch is SignedOut where needsSignIn(server) {
+            Log.access.notice("Signed out by \(server.host, privacy: .private(mask: .hash)), signing in again")
             return try await attempt(on: server, work)
         }
     }
@@ -83,6 +88,9 @@ final class ServerAccess {
         do {
             route = try await opening.value
         } catch {
+            Log.access.error(
+                "No route to \(server.host, privacy: .private(mask: .hash)): \(error.logCode, privacy: .public) \(error.localizedDescription, privacy: .private)"
+            )
             forget(opening, for: server)
             throw error
         }
@@ -107,13 +115,19 @@ final class ServerAccess {
         let data = try await entrance.data(from: server.infoURL, session: session)
 
         let info = try JSONDecoder().decode(ServerInfo.self, from: data)
-        guard info.app == ServerInfo.expectedApp else { throw URLError(.badServerResponse) }
+        guard info.app == ServerInfo.expectedApp else {
+            Log.access.error("\(server.host, privacy: .private(mask: .hash)) is not a player server")
+            throw URLError(.badServerResponse)
+        }
 
         return ServerRoute(address: info.directAddress ?? server, token: token)
     }
 
     private func signIn(to server: ServerAddress) async throws -> String {
-        guard let password = passwords.password(for: server.host) else { throw SignInFailure.passwordNeeded }
+        guard let password = passwords.password(for: server.host) else {
+            Log.access.notice("No saved password for \(server.host, privacy: .private(mask: .hash))")
+            throw SignInFailure.passwordNeeded
+        }
         guard let url = server.sessionURL else { throw URLError(.badURL) }
 
         var request = URLRequest(url: url)
@@ -126,15 +140,22 @@ final class ServerAccess {
 
         switch response.httpStatus {
         case 204:
-            guard let token = response.cookie(named: Self.cookieName) else { throw URLError(.badServerResponse) }
+            guard let token = response.cookie(named: Self.cookieName) else {
+                Log.access.error("Sign-in response carried no session")
+                throw URLError(.badServerResponse)
+            }
 
+            Log.access.notice("Signed in to \(server.host, privacy: .private(mask: .hash))")
             return token
         case 401:
+            Log.access.notice("Sign-in refused: status 401")
             passwords.remove(password, for: server.host)
             throw SignInFailure.wrongPassword
         case 429:
+            Log.access.notice("Sign-in refused: status 429")
             throw SignInFailure.tooManyAttempts
         default:
+            Log.access.error("Sign-in failed: status \(response.httpStatus ?? 0, privacy: .public)")
             throw URLError(.badServerResponse)
         }
     }
@@ -149,7 +170,7 @@ extension URLResponse {
 
     nonisolated func cookie(named name: String) -> String? {
         guard let url,
-              let header = (self as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie")
+            let header = (self as? HTTPURLResponse)?.value(forHTTPHeaderField: "Set-Cookie")
         else { return nil }
 
         return HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": header], for: url)

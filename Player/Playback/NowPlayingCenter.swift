@@ -1,4 +1,5 @@
 import MediaPlayer
+import os
 
 nonisolated enum RemoteControl: Sendable {
     case play
@@ -17,7 +18,7 @@ enum NowPlayingCenter {
             (commands.pauseCommand, .pause),
             (commands.togglePlayPauseCommand, .toggle),
             (commands.nextTrackCommand, .next),
-            (commands.previousTrackCommand, .previous),
+            (commands.previousTrackCommand, .previous)
         ]
 
         for (command, control) in buttons {
@@ -34,7 +35,7 @@ enum NowPlayingCenter {
             MPMediaItemPropertyTitle: title,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
-            MPNowPlayingInfoPropertyPlaybackRate: rate,
+            MPNowPlayingInfoPropertyPlaybackRate: rate
         ]
     }
 
@@ -49,7 +50,10 @@ enum NowPlayingCenter {
     ) {
         command.removeTarget(nil)
         command.addTarget { @Sendable event in
-            guard let control = control(event) else { return .commandFailed }
+            guard let control = control(event) else {
+                Log.playback.error("Remote control event could not be read")
+                return .commandFailed
+            }
 
             Task { @MainActor in handle(control) }
             return .success

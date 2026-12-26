@@ -7,15 +7,15 @@ struct ShelfView<Drag: Gesture>: View {
 
         var title: String {
             switch self {
-            case let .downloadFailed(video): "Could not download “\(video.title)”"
-            case .serverNeeded: "Connect to a server first"
+            case let .downloadFailed(video): String(localized: "Could not download “\(video.title)”")
+            case .serverNeeded: String(localized: "Connect to a server first")
             }
         }
 
         var message: String {
             switch self {
-            case .downloadFailed: "Check that the server is running, then try again."
-            case let .serverNeeded(video): "“\(video.title)” is not on this iPhone yet. It has to come from your server."
+            case .downloadFailed: String(localized: "Check that the server is running, then try again.")
+            case let .serverNeeded(video): String(localized: "“\(video.title)” is not on this iPhone yet. It has to come from your server.")
             }
         }
     }
@@ -162,7 +162,7 @@ struct ShelfView<Drag: Gesture>: View {
     }
 
     private func download(_ video: Video, from server: ServerAddress) async {
-        announce("Downloading \(video.title)")
+        announce(String(localized: "Downloading \(video.title)"))
 
         do {
             try await app.library.download(video.id, from: server)
@@ -171,3 +171,95 @@ struct ShelfView<Drag: Gesture>: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("Playlist") {
+    @Previewable @State var isOpen = true
+
+    PreviewApp(.downloaded) { _ in
+        PreviewLayout { layout in
+            ShelfView(
+                layout: layout,
+                isOpen: $isOpen,
+                isShowing: true,
+                drag: DragGesture(),
+                close: {},
+                openServer: {}
+            )
+            .frame(height: layout.shelfHeight)
+        }
+    }
+}
+
+#Preview("Playlist, landscape", traits: .landscapeLeft) {
+    @Previewable @State var isOpen = true
+
+    PreviewApp(.downloaded) { _ in
+        PreviewLayout { layout in
+            ShelfView(
+                layout: layout,
+                isOpen: $isOpen,
+                isShowing: true,
+                drag: DragGesture(),
+                close: {},
+                openServer: {}
+            )
+            .frame(height: layout.shelfHeight)
+        }
+    }
+}
+
+#Preview("Nothing downloaded") {
+    @Previewable @State var isOpen = true
+
+    PreviewApp(.noneDownloaded) { _ in
+        PreviewLayout { layout in
+            ShelfView(
+                layout: layout,
+                isOpen: $isOpen,
+                isShowing: true,
+                drag: DragGesture(),
+                close: {},
+                openServer: {}
+            )
+            .frame(height: layout.shelfHeight)
+        }
+    }
+}
+
+#Preview("Empty playlist") {
+    @Previewable @State var isOpen = true
+
+    PreviewApp(.emptyPlaylist) { _ in
+        PreviewLayout { layout in
+            ShelfView(
+                layout: layout,
+                isOpen: $isOpen,
+                isShowing: true,
+                drag: DragGesture(),
+                close: {},
+                openServer: {}
+            )
+            .frame(height: layout.shelfHeight)
+        }
+    }
+}
+
+#Preview("Downloading") {
+    @Previewable @State var isOpen = true
+
+    PreviewApp(.downloaded, prepare: { $0.showSync() }) { _ in
+        PreviewLayout { layout in
+            ShelfView(
+                layout: layout,
+                isOpen: $isOpen,
+                isShowing: true,
+                drag: DragGesture(),
+                close: {},
+                openServer: {}
+            )
+            .frame(height: layout.shelfHeight)
+        }
+    }
+}
+#endif

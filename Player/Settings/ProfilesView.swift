@@ -7,8 +7,8 @@ struct ProfilesView: View {
 
         var title: String {
             switch self {
-            case .adding: "Add profile"
-            case .renaming: "Rename profile"
+            case .adding: String(localized: "Add profile")
+            case .renaming: String(localized: "Rename profile")
             }
         }
     }
@@ -85,7 +85,9 @@ struct ProfilesView: View {
     }
 
     private func profileRow(_ profile: Profile, isActive: Bool) -> some View {
-        Button { app.library.selectProfile(profile.id) } label: {
+        Button {
+            app.library.selectProfile(profile.id)
+        } label: {
             HStack {
                 Text(profile.name)
                     .foregroundStyle(.primary)
@@ -119,3 +121,29 @@ struct ProfilesView: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("Two profiles") {
+    PreviewApp(.downloaded) { _ in
+        ProfilesView()
+    }
+}
+
+#Preview("One profile") {
+    PreviewApp(.downloaded, prepare: { $0.library.deleteProfile("me") }) { _ in
+        ProfilesView()
+    }
+}
+
+#Preview("Empty library") {
+    PreviewApp(.empty) { _ in
+        ProfilesView()
+    }
+}
+
+#Preview("Changes not saved") {
+    PreviewApp(.unreadable) { _ in
+        ProfilesView()
+    }
+}
+#endif

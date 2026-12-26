@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 @Observable
 final class LibraryStore {
@@ -18,6 +19,8 @@ final class LibraryStore {
     @ObservationIgnored private var downloads: [String: Download] = [:]
     @ObservationIgnored private var runningSync: RunningSync?
     @ObservationIgnored private let session = URLSession(configuration: .ephemeral)
+    @ObservationIgnored private(set) var downloader: VideoDownloader!
+    @ObservationIgnored private var unfinishedSyncIDs: Set<String> = []
     @ObservationIgnored var onPlayableChange: (() -> Void)?
     @ObservationIgnored private var announcedPlayable: [String] = []
 
@@ -67,6 +70,11 @@ final class LibraryStore {
         restore()
         refreshDownloaded()
         announcedPlayable = playable.map(\.id)
+        downloader = makeDownloader(.ephemeral)
+    }
+
+    deinit {
+        Task { @MainActor [downloader] in downloader?.finishAndInvalidate() }
     }
 
     func video(_ id: String) -> Video? {
@@ -79,6 +87,21 @@ final class LibraryStore {
 
     func localURL(for video: Video) -> URL {
         videosDirectory.appending(path: video.localFilename)
+    }
+
+    func downloadInBackground(identifier: String) {
+        downloader.finishAndInvalidate()
+        downloader = makeDownloader(.videoDownloads(identifier: identifier))
+    }
+
+    func finishBackgroundEvents() async {
+        while !downloader.takeEventsDelivered(), !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+
+        while !areDownloadsHandedOver, !Task.isCancelled {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
     }
 
     func sync(from server: ServerAddress) async throws {
@@ -105,11 +128,15 @@ final class LibraryStore {
             _ = await outdated.task.result
         }
 
-        var download = downloads[id] ?? Download(server: server, task: Task {
-            defer { downloads[id] = nil }
+        var download =
+            downloads[id]
+            ?? Download(
+                server: server,
+                task: Task {
+                    defer { downloads[id] = nil }
 
-            try await fetch(id, from: server)
-        })
+                    try await fetch(id, from: server)
+                })
         download.waiters += 1
         downloads[id] = download
 
@@ -196,13 +223,34 @@ final class LibraryStore {
         save()
     }
 
-    private func prepareVideosDirectory() {
-        try? FileManager.default.createDirectory(at: videosDirectory, withIntermediateDirectories: true)
+    var areDownloadsHandedOver: Bool {
+        guard downloader.waiterCount == downloads.count else { return false }
+        guard isSyncing else { return true }
 
+        let running = unfinishedSyncIDs.count { downloads[$0] != nil }
+
+        return running > 0 && running == min(unfinishedSyncIDs.count, Self.simultaneousDownloads)
+    }
+
+    private func makeDownloader(_ configuration: URLSessionConfiguration) -> VideoDownloader {
+        VideoDownloader(configuration: configuration) { [weak self] file, video in
+            guard let self else { throw CancellationError() }
+
+            try install(file, as: video)
+        }
+    }
+
+    private func prepareVideosDirectory() {
         var folder = videosDirectory
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
-        try? folder.setResourceValues(values)
+
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try folder.setResourceValues(values)
+        } catch {
+            Log.library.error("Could not prepare the videos folder: \(error.logCode, privacy: .public)")
+        }
     }
 
     private func restore() {
@@ -224,6 +272,7 @@ final class LibraryStore {
         do {
             try file.setAside()
         } catch {
+            Log.library.error("Could not set the damaged library file aside: \(error.logCode, privacy: .public)")
             saving = .blocked
         }
     }
@@ -243,6 +292,7 @@ final class LibraryStore {
             try file.save(.init(videos: videos, profiles: profiles, activeProfileID: activeProfileID))
             saving = .working
         } catch {
+            Log.library.error("Could not save the library: \(error.logCode, privacy: .public)")
             saving = .failed
         }
     }
@@ -264,14 +314,26 @@ final class LibraryStore {
     }
 
     private func performSync(from server: ServerAddress) async throws {
-        let incoming = try await access.perform(on: server) { route in
-            try await VideoServer(route: route, session: session).videos()
-        }
+        let incoming = try await videos(on: server)
 
         try Task.checkCancellation()
         merge(incoming)
 
         try await downloadAll(incoming.filter { !hasCurrentFile($0) }.map(\.id), from: server)
+    }
+
+    private func videos(on server: ServerAddress) async throws -> [Video] {
+        do {
+            return try await access.perform(on: server) { route in
+                try await VideoServer(route: route, session: session).videos()
+            }
+        } catch {
+            Log.library.error(
+                """
+                Could not list the videos on \(server.host, privacy: .private): \(error.logCode, privacy: .public)
+                """)
+            throw error
+        }
     }
 
     private func merge(_ incoming: [Video]) {
@@ -285,6 +347,7 @@ final class LibraryStore {
 
     private func downloadAll(_ ids: [String], from server: ServerAddress) async throws {
         var failure: (any Error)?
+        unfinishedSyncIDs = Set(ids)
 
         await runBounded(ids, limit: Self.simultaneousDownloads) { id in
             await self.downloadFailure(id, from: server)
@@ -296,6 +359,8 @@ final class LibraryStore {
     }
 
     private func downloadFailure(_ id: String, from server: ServerAddress) async -> (any Error)? {
+        defer { unfinishedSyncIDs.remove(id) }
+
         do {
             try await download(id, from: server)
             return nil
@@ -308,6 +373,7 @@ final class LibraryStore {
         if let runningSync, runningSync.server != server { runningSync.task.cancel() }
 
         cancelDownloads(notFrom: server)
+        Task { await downloader.cancelUnattended(notFrom: server) }
     }
 
     private func cancelDownloads(notFrom server: ServerAddress?) {
@@ -334,14 +400,16 @@ final class LibraryStore {
         downloadProgress[id] = 0
         defer { downloadProgress[id] = nil }
 
-        let temporary = try await access.perform(on: server) { route in
-            try await VideoServer(route: route, session: session).download(video) { fraction in
-                Task { @MainActor in self.report(fraction, for: id) }
+        try await access.perform(on: server) { route in
+            guard !hasCurrentFile(video) else { return }
+
+            let request = try VideoServer(route: route, session: session).request(for: video)
+            let transfer = VideoTransfer(server: server, video: video)
+
+            try await downloader.download(transfer, with: request) { [weak self] fraction in
+                self?.report(fraction, for: id)
             }
         }
-        defer { try? FileManager.default.removeItem(at: temporary) }
-
-        try install(temporary, as: video)
     }
 
     private func install(_ file: URL, as video: Video) throws {
@@ -367,3 +435,12 @@ final class LibraryStore {
         Dictionary(videos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     }
 }
+
+#if DEBUG
+extension LibraryStore {
+    func showForPreview(isSyncing: Bool, downloadProgress: [String: Double]) {
+        self.isSyncing = isSyncing
+        self.downloadProgress = downloadProgress
+    }
+}
+#endif

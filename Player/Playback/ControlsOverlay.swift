@@ -60,7 +60,11 @@ struct ControlsOverlay<ShelfDrag: Gesture>: View {
             .highPriorityGesture(shelfDrag)
             .frame(maxWidth: .infinity, maxHeight: layout.isPortrait ? nil : .infinity)
             .frame(height: layout.isPortrait ? layout.portraitVideoHeight : nil)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PlayerLayout.space)) } action: { stage = $0 }
+            .onGeometryChange(for: CGRect.self) {
+                $0.frame(in: .named(PlayerLayout.space))
+            } action: {
+                stage = $0
+            }
     }
 
     private var footer: some View {
@@ -105,7 +109,9 @@ struct ControlsOverlay<ShelfDrag: Gesture>: View {
     }
 
     private var moreButton: some View {
-        Button { act(openShelf) } label: {
+        Button {
+            act(openShelf)
+        } label: {
             VStack(spacing: 5) {
                 Capsule()
                     .frame(width: 38, height: 4)
@@ -124,3 +130,65 @@ struct ControlsOverlay<ShelfDrag: Gesture>: View {
         action()
     }
 }
+
+#if DEBUG
+#Preview("Video ready") {
+    @Previewable @State var isScrubbing = false
+    @Previewable @State var stage = CGRect.zero
+
+    PreviewApp(.downloaded) { _ in
+        PreviewLayout { layout in
+            ControlsOverlay(
+                layout: layout,
+                isScrubbing: $isScrubbing,
+                stage: $stage,
+                shelfDrag: DragGesture(),
+                onInteraction: {},
+                openProfiles: {},
+                openServer: {},
+                openShelf: {}
+            )
+        }
+    }
+}
+
+#Preview("Video ready, landscape", traits: .landscapeLeft) {
+    @Previewable @State var isScrubbing = false
+    @Previewable @State var stage = CGRect.zero
+
+    PreviewApp(.downloaded) { _ in
+        PreviewLayout { layout in
+            ControlsOverlay(
+                layout: layout,
+                isScrubbing: $isScrubbing,
+                stage: $stage,
+                shelfDrag: DragGesture(),
+                onInteraction: {},
+                openProfiles: {},
+                openServer: {},
+                openShelf: {}
+            )
+        }
+    }
+}
+
+#Preview("No video") {
+    @Previewable @State var isScrubbing = false
+    @Previewable @State var stage = CGRect.zero
+
+    PreviewApp(.empty) { _ in
+        PreviewLayout { layout in
+            ControlsOverlay(
+                layout: layout,
+                isScrubbing: $isScrubbing,
+                stage: $stage,
+                shelfDrag: DragGesture(),
+                onInteraction: {},
+                openProfiles: {},
+                openServer: {},
+                openShelf: {}
+            )
+        }
+    }
+}
+#endif

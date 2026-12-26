@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 @Observable
 final class RemoteConnection {
@@ -11,9 +12,9 @@ final class RemoteConnection {
 
         var title: String {
             switch self {
-            case .offline: "Offline"
-            case .connecting, .retrying: "Connecting"
-            case .connected: "Connected"
+            case .offline: String(localized: "Offline")
+            case .connecting, .retrying: String(localized: "Connecting")
+            case .connected: String(localized: "Connected")
             }
         }
     }
@@ -51,7 +52,12 @@ final class RemoteConnection {
         self.timing = timing
         (events, eventSink) = AsyncStream.makeStream()
         server = defaults.data(forKey: DefaultsKey.server).flatMap {
-            try? JSONDecoder().decode(ServerAddress.self, from: $0)
+            do {
+                return try JSONDecoder().decode(ServerAddress.self, from: $0)
+            } catch {
+                Log.remote.error("Saved server could not be read: \(error.logCode, privacy: .public) \(error.localizedDescription, privacy: .public)")
+                return nil
+            }
         }
     }
 
@@ -71,6 +77,7 @@ final class RemoteConnection {
     }
 
     func disconnect() {
+        Log.remote.info("Disconnected by the user")
         defaults.set(true, forKey: DefaultsKey.isDisconnectedByUser)
         closeLink()
     }
@@ -82,18 +89,33 @@ final class RemoteConnection {
     }
 
     func suspend() {
+        Log.remote.info("Connection suspended")
         closeLink()
     }
 
     func send(_ reply: RemoteReply) {
-        guard let openSocket, let data = try? JSONEncoder().encode(reply) else { return }
+        guard let openSocket else {
+            Log.remote.debug("Reply dropped: no open socket")
+            return
+        }
 
-        openSocket.send(.string(String(decoding: data, as: UTF8.self))) { _ in }
+        do {
+            let data = try JSONEncoder().encode(reply)
+
+            openSocket.send(.string(String(decoding: data, as: UTF8.self))) { @Sendable error in
+                guard let error else { return }
+
+                Log.remote.error("Sending a reply failed: \(error.logCode, privacy: .public) \(error.localizedDescription, privacy: .public)")
+            }
+        } catch {
+            Log.remote.error("Encoding a reply failed: \(error.logCode, privacy: .public) \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func openLink(to server: ServerAddress) {
         signInFailure = nil
         status = .connecting
+        Log.remote.info("Connecting to \(server.host, privacy: .private(mask: .hash))")
 
         link = Task { [weak self, access, timing] in
             var failures = 0
@@ -101,7 +123,10 @@ final class RemoteConnection {
             while !Task.isCancelled {
                 let refusal = await Self.signInFailure {
                     try await access.perform(on: server) { route in
-                        guard let url = route.address.remoteURL else { return }
+                        guard let url = route.address.remoteURL else {
+                            Log.remote.error("No socket URL for \(route.address.host, privacy: .private(mask: .hash))")
+                            return
+                        }
 
                         try await RemoteSocket(request: route.request(for: url), timing: timing).run(
                             onOpen: { openSocket in
@@ -116,13 +141,17 @@ final class RemoteConnection {
                 guard !Task.isCancelled else { return }
 
                 if let refusal {
+                    Log.remote.notice("Sign-in refused: \(String(describing: refusal), privacy: .public)")
                     self?.closeLink()
                     self?.signInFailure = refusal
                     return
                 }
 
                 self?.didLoseSocket()
-                try? await Task.sleep(for: timing.retryDelay(afterFailures: failures))
+
+                let delay = timing.retryDelay(afterFailures: failures)
+                Log.remote.notice("Retrying in \(delay.components.seconds, privacy: .public)s after \(failures, privacy: .public) failures")
+                try? await Task.sleep(for: delay)
                 failures += 1
             }
         }
@@ -133,7 +162,12 @@ final class RemoteConnection {
             try await work()
             return nil
         } catch {
-            return error as? SignInFailure
+            let refusal = error as? SignInFailure
+            if refusal == nil, !Task.isCancelled {
+                Log.remote.error("Connection failed: \(error.logCode, privacy: .public) \(error.localizedDescription, privacy: .private)")
+            }
+
+            return refusal
         }
     }
 
@@ -148,6 +182,7 @@ final class RemoteConnection {
     private func didOpen(_ socket: URLSessionWebSocketTask) {
         openSocket = socket
         status = .connected
+        Log.remote.notice("Connected")
         eventSink.yield(.opened)
     }
 
@@ -160,14 +195,33 @@ final class RemoteConnection {
         let data = Data(text.utf8)
         let decoder = JSONDecoder()
 
-        guard let command = try? decoder.decode(RemoteCommand.self, from: data) else {
+        let command: RemoteCommand
+
+        do {
+            command = try decoder.decode(RemoteCommand.self, from: data)
+        } catch {
             let id = try? decoder.decode(CommandID.self, from: data).id
+            Log.remote.error(
+                "Undecodable command \(id ?? -1, privacy: .public): \(error.logCode, privacy: .public) \(error.localizedDescription, privacy: .public)")
             send(.error(id: id, .badRequest))
             return
         }
 
-        guard let server else { return }
+        guard let server else {
+            Log.remote.error("Command \(command.id, privacy: .public) dropped: no server")
+            return
+        }
 
         eventSink.yield(.command(command, from: server))
     }
 }
+
+#if DEBUG
+extension RemoteConnection {
+    func showForPreview(_ status: Status, server: ServerAddress?, signInFailure: SignInFailure? = nil) {
+        self.status = status
+        self.server = server
+        self.signInFailure = signInFailure
+    }
+}
+#endif

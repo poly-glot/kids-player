@@ -28,7 +28,7 @@ struct PlaylistEditor: View {
                 DetailRow(title: video.title, detail: detail(video))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(video.title)
-                    .accessibilityValue(spokenDetail(video, position: "\(index + 1) of \(playlist.count)"))
+                    .accessibilityValue(spokenDetail(video, position: String(localized: "\(index + 1) of \(playlist.count)")))
                     .accessibilityActions {
                         if index > 0 {
                             Button("Move up") { move(index, to: index - 1) }
@@ -60,7 +60,9 @@ struct PlaylistEditor: View {
         if !others.isEmpty {
             Section {
                 ForEach(others) { video in
-                    Button { app.library.setVideo(video.id, included: true) } label: {
+                    Button {
+                        app.library.setVideo(video.id, included: true)
+                    } label: {
                         HStack {
                             DetailRow(title: video.title, detail: detail(video))
 
@@ -87,10 +89,36 @@ struct PlaylistEditor: View {
     private func detail(_ video: Video) -> String {
         let time = PlaybackText.clock(video.duration)
 
-        return app.library.isDownloaded(video.id) ? time : "\(time), \(PlaybackText.notDownloaded)"
+        return app.library.isDownloaded(video.id) ? time : String(localized: "\(time), \(PlaybackText.notDownloaded)")
     }
 
     private func move(_ index: Int, to destination: Int) {
         app.library.moveVideos(from: [index], to: destination)
     }
 }
+
+#if DEBUG
+#Preview("Playlist with videos") {
+    PreviewApp(.downloaded) { _ in
+        Form {
+            PlaylistEditor()
+        }
+    }
+}
+
+#Preview("Empty playlist") {
+    PreviewApp(.emptyPlaylist) { _ in
+        Form {
+            PlaylistEditor()
+        }
+    }
+}
+
+#Preview("No videos yet") {
+    PreviewApp(.empty) { _ in
+        Form {
+            PlaylistEditor()
+        }
+    }
+}
+#endif

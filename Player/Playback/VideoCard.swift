@@ -25,7 +25,8 @@ struct VideoCard: View {
     }
 
     var body: some View {
-        let layout = isRow
+        let layout =
+            isRow
             ? AnyLayout(HStackLayout(alignment: .center, spacing: 12))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: 6))
 
@@ -108,3 +109,71 @@ private struct VideoThumbnail: View {
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
     }
 }
+
+#if DEBUG
+#Preview("Current", traits: .sizeThatFitsLayout) {
+    PreviewApp(.downloaded) { app in
+        if app.library.playlist.indices.contains(0) {
+            VideoCard(video: app.library.playlist[0], isCurrent: true, isVertical: true) {}
+                .padding()
+                .foregroundStyle(.white)
+                .background(Color.shelf)
+        }
+    }
+}
+
+#Preview("Downloaded", traits: .sizeThatFitsLayout) {
+    PreviewApp(.downloaded) { app in
+        if app.library.playlist.indices.contains(1) {
+            VideoCard(video: app.library.playlist[1], isCurrent: false, isVertical: true) {}
+                .padding()
+                .foregroundStyle(.white)
+                .background(Color.shelf)
+        }
+    }
+}
+
+#Preview("Not downloaded", traits: .sizeThatFitsLayout) {
+    PreviewApp(.noneDownloaded) { app in
+        if app.library.playlist.indices.contains(0) {
+            VideoCard(video: app.library.playlist[0], isCurrent: false, isVertical: true) {}
+                .padding()
+                .foregroundStyle(.white)
+                .background(Color.shelf)
+        }
+    }
+}
+
+#Preview("Current, column", traits: .sizeThatFitsLayout) {
+    PreviewApp(.downloaded) { app in
+        if app.library.playlist.indices.contains(0) {
+            VideoCard(video: app.library.playlist[0], isCurrent: true, isVertical: false) {}
+                .padding()
+                .foregroundStyle(.white)
+                .background(Color.shelf)
+        }
+    }
+}
+
+#Preview("Long title, not downloaded, column", traits: .sizeThatFitsLayout) {
+    PreviewApp(.downloaded) { app in
+        if app.library.playlist.indices.contains(2) {
+            VideoCard(video: app.library.playlist[2], isCurrent: false, isVertical: false) {}
+                .padding()
+                .foregroundStyle(.white)
+                .background(Color.shelf)
+        }
+    }
+}
+
+#Preview("Downloading", traits: .sizeThatFitsLayout) {
+    PreviewApp(.downloaded, prepare: { $0.showSync() }) { app in
+        if app.library.playlist.indices.contains(2) {
+            VideoCard(video: app.library.playlist[2], isCurrent: false, isVertical: true) {}
+                .padding()
+                .foregroundStyle(.white)
+                .background(Color.shelf)
+        }
+    }
+}
+#endif

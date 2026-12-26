@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 nonisolated struct LoadIntent: Equatable {
     struct World: Equatable {
@@ -69,7 +70,10 @@ final class CommandRouter {
     func run(_ command: RemoteCommand, from sender: ServerAddress) async {
         let outcome = await reply(to: command, from: sender)
 
-        guard connection.server == sender else { return }
+        guard connection.server == sender else {
+            Log.remote.debug("Reply to command \(command.id, privacy: .public) dropped: server changed")
+            return
+        }
 
         connection.send(outcome)
     }
@@ -78,7 +82,12 @@ final class CommandRouter {
         do {
             return try await perform(command, from: sender)
         } catch {
-            return .error(id: command.id, error as? RemoteFailure ?? .badRequest)
+            let failure = error as? RemoteFailure ?? .badRequest
+            Log.remote.error(
+                "Command \(command.id, privacy: .public) failed: \(failure.rawValue, privacy: .public), \(error.logCode, privacy: .public) \(error.localizedDescription, privacy: .private)"
+            )
+
+            return .error(id: command.id, failure)
         }
     }
 
@@ -167,6 +176,8 @@ final class CommandRouter {
         do {
             try await work(server)
         } catch {
+            Log.remote.error(
+                "Transfer failed as \(failure.rawValue, privacy: .public): \(error.logCode, privacy: .public) \(error.localizedDescription, privacy: .private)")
             throw failure
         }
     }

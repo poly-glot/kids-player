@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 nonisolated struct RemoteTiming: Sendable {
     var retryDelays: [Duration] = [.seconds(1), .seconds(2), .seconds(4), .seconds(8), .seconds(15)]
@@ -26,7 +27,17 @@ struct RemoteSocket {
         socket.resume()
 
         guard await hasOpened(socket, opening), !Task.isCancelled else {
-            if socket.response?.isSignedOut == true { throw SignedOut() }
+            let status = socket.response?.httpStatus ?? 0
+            if socket.response?.isSignedOut == true {
+                Log.remote.notice("Socket refused as signed out: status \(status, privacy: .public)")
+                throw SignedOut()
+            }
+
+            if !Task.isCancelled {
+                Log.remote.error(
+                    "Socket did not open: status \(status, privacy: .public), \(socket.error?.logCode ?? "no error", privacy: .public) \(socket.error?.localizedDescription ?? "", privacy: .private)"
+                )
+            }
 
             return
         }
@@ -36,12 +47,26 @@ struct RemoteSocket {
 
         onOpen(socket)
 
-        while let message = try? await socket.receive(), !Task.isCancelled {
+        while let message = await nextMessage(from: socket), !Task.isCancelled {
             switch message {
             case let .string(text): onText(text)
             case let .data(data): onText(String(decoding: data, as: UTF8.self))
             @unknown default: continue
             }
+        }
+    }
+
+    private func nextMessage(from socket: URLSessionWebSocketTask) async -> URLSessionWebSocketTask.Message? {
+        do {
+            return try await socket.receive()
+        } catch {
+            if !Task.isCancelled {
+                Log.remote.error(
+                    "Socket closed: code \(socket.closeCode.rawValue, privacy: .public), \(error.logCode, privacy: .public) \(error.localizedDescription, privacy: .private)"
+                )
+            }
+
+            return nil
         }
     }
 
@@ -61,7 +86,10 @@ struct RemoteSocket {
             let deadline = cancelAfterTimeout(socket)
 
             socket.sendPing { error in
-                guard error == nil else { return }
+                if let error {
+                    Log.remote.error("Ping failed: \(error.logCode, privacy: .public) \(error.localizedDescription, privacy: .private)")
+                    return
+                }
 
                 deadline.cancel()
             }
@@ -71,6 +99,7 @@ struct RemoteSocket {
     private func cancelAfterTimeout(_ socket: URLSessionWebSocketTask) -> Task<Void, any Error> {
         Task { [timeout = timing.responseTimeout] in
             try await Task.sleep(for: timeout)
+            Log.remote.notice("Socket timed out after \(timeout.components.seconds, privacy: .public)s")
             socket.cancel()
         }
     }

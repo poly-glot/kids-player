@@ -2,8 +2,15 @@ import SwiftUI
 
 @main
 struct PlayerApp: App {
-    @State private var app = AppModel()
+    @State private var app: AppModel
     @Environment(\.scenePhase) private var scenePhase
+
+    init() {
+        let app = AppModel()
+        app.library.downloadInBackground(identifier: LaunchStorage.current.downloadSessionID)
+
+        _app = State(initialValue: app)
+    }
 
     var body: some Scene {
         WindowGroup {
@@ -20,6 +27,9 @@ struct PlayerApp: App {
         }
         .onChange(of: app.connection.status, initial: true) { _, status in
             UIApplication.shared.isIdleTimerDisabled = status == .connected
+        }
+        .backgroundTask(.urlSession(LaunchStorage.current.downloadSessionID)) {
+            await app.library.finishBackgroundEvents()
         }
     }
 }

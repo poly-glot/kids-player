@@ -1,5 +1,6 @@
 import AVFoundation
 import Testing
+
 @testable import Player
 
 struct PlaybackOrderTests {
@@ -39,10 +40,12 @@ final class PlaybackControllerTests {
             videos.append(Video(id: id, title: id, duration: 9, size: Int64(size), url: placeholder.url))
         }
 
-        try fixture.write(videos: videos, profiles: [
-            Profile(id: "kids", name: "Kids", videoIDs: ["clip", "other", "third"]),
-            Profile(id: "me", name: "Me", videoIDs: ["other"]),
-        ])
+        try fixture.write(
+            videos: videos,
+            profiles: [
+                Profile(id: "kids", name: "Kids", videoIDs: ["clip", "other", "third"]),
+                Profile(id: "me", name: "Me", videoIDs: ["other"])
+            ])
 
         library = LibraryStore(directory: fixture.directory)
         playback = PlaybackController(library: library)
@@ -197,11 +200,13 @@ final class PlaybackControllerTests {
         try? FileManager.default.removeItem(at: url)
 
         let writer = try AVAssetWriter(url: url, fileType: .mp4)
-        let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
-            AVVideoCodecKey: AVVideoCodecType.h264,
-            AVVideoWidthKey: 64,
-            AVVideoHeightKey: 64,
-        ])
+        let input = AVAssetWriterInput(
+            mediaType: .video,
+            outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264,
+                AVVideoWidthKey: 64,
+                AVVideoHeightKey: 64
+            ])
         let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: nil)
         writer.add(input)
         try #require(writer.startWriting())
