@@ -1,0 +1,85 @@
+concurrency:
+  cancel-in-progress: false
+  group: deploy-server
+
+env:
+  AR_REPO: ${{ vars.AR_REPO || 'firebase-cloud' }}
+  CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'player' }}
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'firebase-cloud-491613' }}
+  GCP_REGION: ${{ vars.GCP_REGION || 'europe-west2' }}
+  IMPORT_JOB: ${{ vars.IMPORT_JOB || 'player-import' }}
+
+jobs:
+  deploy:
+    name: Build, push and deploy
+    permissions:
+      contents: read
+      id-token: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          service_account: ${{ secrets.GCP_SA_EMAIL }}
+          workload_identity_provider: ${{ secrets.WIF_PROVIDER }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        run: gcloud auth configure-docker ${{ env.GCP_REGION }}-docker.pkg.dev --quiet
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - id: meta
+        name: Compute image tag
+        run: |
+          IMAGE="${{ env.GCP_REGION }}-docker.pkg.dev/${{ env.GCP_PROJECT_ID }}/${{ env.AR_REPO }}/${{ env.CLOUD_RUN_SERVICE }}"
+
+          echo "image=${IMAGE}:${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "image_latest=${IMAGE}:latest" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          context: server
+          push: true
+          tags: |
+            ${{ steps.meta.outputs.image }}
+            ${{ steps.meta.outputs.image_latest }}
+
+      - name: Deploy to Cloud Run
+        run: |
+          gcloud run deploy ${{ env.CLOUD_RUN_SERVICE }} \
+            --image ${{ steps.meta.outputs.image }} \
+            --platform managed \
+            --quiet \
+            --region ${{ env.GCP_REGION }}
+
+      - name: Update the import job
+        run: |
+          gcloud run jobs update ${{ env.IMPORT_JOB }} \
+            --image ${{ steps.meta.outputs.image }} \
+            --quiet \
+            --region ${{ env.GCP_REGION }}
+
+      - name: Smoke test
+        run: |
+          URL="$(gcloud run services describe ${{ env.CLOUD_RUN_SERVICE }} --format 'value(status.url)' --region ${{ env.GCP_REGION }})"
+
+          curl --fail --retry 5 --retry-all-errors --silent "$URL/health"
+
+name: Deploy server
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/deploy-server.yml
+      - server/**
+  workflow_dispatch:

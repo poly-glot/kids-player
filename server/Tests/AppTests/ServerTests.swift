@@ -19,6 +19,7 @@ struct ServerTests {
         settings.port = 0
         settings.phoneReplyTimeout = .milliseconds(300)
         settings.phonePollInterval = .milliseconds(50)
+        settings.importCollectInterval = .milliseconds(50)
         change(&settings)
 
         let app = try await Application.make(Environment(name: "testing", arguments: ["PlayerServer"]))
@@ -168,6 +169,17 @@ struct ServerTests {
             try await expect(.ok, from: call(app, .GET, "/api/videos", headers: headers))
             try await expect(.noContent, from: call(app, .DELETE, "/api/session", headers: headers))
             try await expect(.unauthorized, from: call(app, .GET, "/api/videos", headers: headers))
+        }
+    }
+
+    @Test func signedInPanelReachesPhoneRoutesOnAnOutsideName() async throws {
+        try await withServer { $0.password = "correct horse" } _: { app in
+            let signedIn = try await call(app, .POST, "/api/session", body: Data(#"{"password":"correct horse"}"#.utf8))
+            let cookie = try #require(signedIn.headers.first(name: .setCookie))
+            let headers: HTTPHeaders = ["Host": "player.example", "Cookie": String(cookie.prefix { $0 != ";" })]
+
+            try await expect(.ok, from: call(app, .GET, "/videos", headers: headers))
+            try await expect(.misdirectedRequest, from: call(app, .GET, "/videos", headers: ["Host": "player.example"]))
         }
     }
 
@@ -333,5 +345,96 @@ struct ServerTests {
         try await eventually { try await phones(app).count == 1 }
 
         return try await phones(app)[0]
+    }
+
+    @Test func youtubeImportRefusesAnythingButAVideo() async throws {
+        try await withServer { app in
+            for source in ["", "https://example.com/watch?v=dQw4w9WgXcQ", "https://www.youtube.com/@channel"] {
+                let body = try JSONEncoder().encode(["source": source])
+                try await expect(.unprocessableEntity, from: call(app, .POST, "/api/videos/youtube", body: body))
+            }
+        }
+    }
+
+    @Test func thumbnailIsServedAndDeletedWithItsVideo() async throws {
+        let library = try VideoLibrary(directory: folder) { _ in }
+        let uploads = folder.appendingPathComponent("uploads")
+        let file = uploads.appendingPathComponent("clip.mp4")
+        let picture = uploads.appendingPathComponent("clip.jpg")
+        try SampleMP4.make().write(to: file)
+        try Data("jpeg".utf8).write(to: picture)
+
+        let video = try await library.add(file, thumbnail: picture, title: "Clip", duration: 3, size: 64)
+        let thumbnail = try #require(video.thumbnail)
+        #expect(await library.file(named: thumbnail) != nil)
+
+        try await library.delete(video.id)
+        #expect(await library.file(named: thumbnail) == nil)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("media").path).isEmpty)
+    }
+
+    @Test func finishedImportsAreCollectedIntoTheLibrary() async throws {
+        let imports = folder.appendingPathComponent("imports")
+        let good = imports.appendingPathComponent("good")
+        let bad = imports.appendingPathComponent("bad")
+        try FileManager.default.createDirectory(at: good, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: bad, withIntermediateDirectories: true)
+        try SampleMP4.make().write(to: good.appendingPathComponent("video.mp4"))
+        try Data("jpeg".utf8).write(to: good.appendingPathComponent("video.jpg"))
+        try Data(#"{"title":"Clip"}"#.utf8).write(to: good.appendingPathComponent("outcome.json"))
+        try Data(#"{"reason":"Unavailable"}"#.utf8).write(to: bad.appendingPathComponent("outcome.json"))
+
+        try await withServer { app in
+            try await Task.sleep(for: .milliseconds(400))
+
+            let listed = try await call(app, .GET, "/api/videos", headers: local)
+            let text = String(buffer: listed.body ?? ByteBuffer())
+            #expect(text.contains(#""title":"Clip""#) && text.contains(#""thumbnail":"clip-"#))
+            #expect(try FileManager.default.contentsOfDirectory(atPath: imports.path).isEmpty)
+        }
+    }
+}
+
+struct YouTubeIDTests {
+    @Test(arguments: [
+        "dQw4w9WgXcQ",
+        "  dQw4w9WgXcQ\n",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "http://youtube.com/watch?feature=share&v=dQw4w9WgXcQ&t=42s",
+        "https://m.youtube.com/watch?v=dQw4w9WgXcQ&list=PL123&index=2",
+        "https://music.youtube.com/watch?v=dQw4w9WgXcQ&si=abc",
+        "https://www.youtubekids.com/watch?v=dQw4w9WgXcQ",
+        "https://youtu.be/dQw4w9WgXcQ",
+        "https://youtu.be/dQw4w9WgXcQ?si=AbCdEf123&t=10",
+        "youtu.be/dQw4w9WgXcQ",
+        "www.youtube.com/watch?v=dQw4w9WgXcQ",
+        "//www.youtube.com/embed/dQw4w9WgXcQ",
+        "https://www.youtube.com/embed/dQw4w9WgXcQ?autoplay=1&start=5",
+        "https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ",
+        "https://www.youtube.com/shorts/dQw4w9WgXcQ?feature=share",
+        "https://www.youtube.com/live/dQw4w9WgXcQ",
+        "https://www.youtube.com/v/dQw4w9WgXcQ",
+        "https://www.youtube.com/watch/dQw4w9WgXcQ",
+        "https://www.youtube.com/attribution_link?a=x&u=%2Fwatch%3Fv%3DdQw4w9WgXcQ%26feature%3Dshare",
+        #"<iframe width="560" height="315" src="https://www.youtube.com/embed/dQw4w9WgXcQ?si=abc" allowfullscreen></iframe>"#,
+    ])
+    func everyKindOfLinkGivesTheID(source: String) {
+        #expect(YouTubeID(source)?.value == "dQw4w9WgXcQ")
+    }
+
+    @Test(arguments: [
+        "",
+        "short",
+        "dQw4w9WgXcQ-too-long",
+        "https://vimeo.com/dQw4w9WgXcQ",
+        "https://notyoutube.com/watch?v=dQw4w9WgXcQ",
+        "https://youtube.com.evil.example/watch?v=dQw4w9WgXcQ",
+        "https://www.youtube.com/watch?v=bad",
+        "https://www.youtube.com/playlist?list=PL1234567890",
+        "https://www.youtube.com/@somechannel",
+        "https://www.youtube.com/embed/",
+    ])
+    func everythingElseIsRefused(source: String) {
+        #expect(YouTubeID(source) == nil)
     }
 }

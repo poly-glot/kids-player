@@ -14,8 +14,10 @@ extension Request {
 }
 
 struct LocalNamesOnly: AsyncMiddleware {
+    let sessions: PanelSessions
+
     func respond(to request: Request, chainingTo next: any AsyncResponder) async throws -> Response {
-        guard Self.isLocal(request.hostname.lowercased()) else {
+        guard Self.isLocal(request.hostname.lowercased()) || sessions.token(in: request) != nil else {
             throw Abort(.misdirectedRequest, reason: "Use the server's IP address or its .local name.")
         }
 

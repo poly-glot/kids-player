@@ -20,9 +20,14 @@ struct PanelRoutes: RouteCollection {
         let title: String
     }
 
+    private struct YouTubeSource: Content {
+        let source: String
+    }
+
     let settings: Settings
     let sessions: PanelSessions
     let library: VideoLibrary
+    let imports: YouTubeImport
     let phones: PhoneRegistry
     let panels: PanelHub
     let sockets: OpenSockets
@@ -44,6 +49,7 @@ struct PanelRoutes: RouteCollection {
         panel.get("server", use: serverDetails)
         panel.get("videos") { _ in await library.all }
         panel.on(.POST, "videos", body: .stream, use: upload)
+        panel.post("videos", "youtube", use: importFromYouTube)
         panel.patch("videos", ":id", use: rename)
         panel.delete("videos", ":id", use: delete)
         panel.get("phones") { _ in await phones.summaries }
@@ -88,6 +94,20 @@ struct PanelRoutes: RouteCollection {
             .receive(request, title: title)
 
         return try await video.encodeResponse(status: .created, for: request)
+    }
+
+    @Sendable private func importFromYouTube(_ request: Request) async throws -> HTTPStatus {
+        guard let id = YouTubeID(try request.content.decode(YouTubeSource.self).source) else {
+            throw Abort(.unprocessableEntity, reason: "That is not a YouTube link or video ID.")
+        }
+
+        if let job = settings.importJob {
+            try await ImportJob(name: job).start(id, with: request.client)
+        } else {
+            Task { [imports] in await imports.download(id) }
+        }
+
+        return .accepted
     }
 
     @Sendable private func rename(_ request: Request) async throws -> Video {
