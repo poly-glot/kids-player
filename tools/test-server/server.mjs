@@ -182,6 +182,9 @@ async function handleCommandPost(request, response) {
     if (!LOOPBACK_ADDRESSES.has(request.socket.remoteAddress)) {
         return sendJson(response, 403, { error: 'loopback only' });
     }
+    if (request.headers.origin) {
+        return sendJson(response, 403, { error: 'not for web pages' });
+    }
     let command;
     try {
         command = await readJsonBody(request);
