@@ -2,19 +2,39 @@ import SwiftUI
 import Testing
 @testable import Player
 
+nonisolated private func controls(
+    hasFailure: Bool = false,
+    hasVideo: Bool = true,
+    isAssistiveTechnologyRunning: Bool = false,
+    isAwake: Bool = false,
+    isPlaying: Bool = true,
+    isScrubbing: Bool = false,
+    isShelfOpen: Bool = false
+) -> ControlsVisibility {
+    ControlsVisibility(
+        hasFailure: hasFailure,
+        hasVideo: hasVideo,
+        isAssistiveTechnologyRunning: isAssistiveTechnologyRunning,
+        isAwake: isAwake,
+        isPlaying: isPlaying,
+        isScrubbing: isScrubbing,
+        isShelfOpen: isShelfOpen
+    )
+}
+
 struct PresentationTests {
     @Test func controlsFadeOnlyWhilePlayingAndIdle() {
-        #expect(!ControlsVisibility().isVisible)
-        #expect(ControlsVisibility(isAwake: true).isVisible)
-        #expect(!ControlsVisibility(isAwake: true).neverFades)
+        #expect(!controls().isVisible)
+        #expect(controls(isAwake: true).isVisible)
+        #expect(!controls(isAwake: true).neverFades)
     }
 
     @Test(arguments: [
-        ControlsVisibility(hasFailure: true),
-        ControlsVisibility(hasVideo: false),
-        ControlsVisibility(isAssistiveTechnologyRunning: true),
-        ControlsVisibility(isPlaying: false),
-        ControlsVisibility(isScrubbing: true)
+        controls(hasFailure: true),
+        controls(hasVideo: false),
+        controls(isAssistiveTechnologyRunning: true),
+        controls(isPlaying: false),
+        controls(isScrubbing: true)
     ])
     func controlsStayUpWhenTheyAreNeeded(visibility: ControlsVisibility) {
         #expect(visibility.neverFades)
@@ -22,7 +42,7 @@ struct PresentationTests {
     }
 
     @Test func openShelfAlwaysHidesControls() {
-        #expect(!ControlsVisibility(isAwake: true, isPlaying: false, isShelfOpen: true).isVisible)
+        #expect(!controls(isAwake: true, isPlaying: false, isShelfOpen: true).isVisible)
     }
 
     @Test func portraitKeepsTheVideoInItsStage() {

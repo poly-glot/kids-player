@@ -17,8 +17,7 @@ struct ServerView: View {
                 addressSection
                 statusSection
                 ScanSection(port: port, reportError: report) { server in
-                    host = server.address.host
-                    port = String(server.address.port)
+                    fill(from: server.address)
                     connect()
                 }
                 SyncSection()
@@ -93,6 +92,10 @@ struct ServerView: View {
     private func prefill() {
         guard let server = app.connection.server else { return }
 
+        fill(from: server)
+    }
+
+    private func fill(from server: ServerAddress) {
         host = server.host
         port = String(server.port)
     }

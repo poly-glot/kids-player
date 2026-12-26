@@ -99,15 +99,11 @@ final class PlaybackController {
     }
 
     func next() {
-        guard let video = nextVideo else { return }
-
-        load(video)
+        loadIfPresent(nextVideo)
     }
 
     func previous() {
-        guard let video = previousVideo else { return }
-
-        load(video)
+        loadIfPresent(previousVideo)
     }
 
     func profileChanged() {
@@ -138,25 +134,17 @@ final class PlaybackController {
         return index.map { playable[$0] }
     }
 
-    private func videoEnded() {
-        let playable = library.playable
-        let action = PlaybackOrder.atEnd(
-            of: currentVideo?.id,
-            in: playable.map(\.id),
-            repeatMode: library.activeProfile.repeatMode
-        )
+    private func loadIfPresent(_ video: Video?) {
+        guard let video else { return }
 
-        switch action {
-        case .replay:
-            seek(to: 0)
-            play()
-        case let .load(index):
-            load(playable[index])
-        case .stop:
-            pause()
-            position = duration
-            publishNowPlaying()
-        }
+        load(video)
+    }
+
+    private func videoEnded() {
+        guard library.activeProfile.repeatMode == .one else { return next() }
+
+        seek(to: 0)
+        play()
     }
 
     private func itemStatusChanged(_ item: AVPlayerItem) {

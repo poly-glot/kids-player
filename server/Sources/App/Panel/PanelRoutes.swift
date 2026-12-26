@@ -60,7 +60,7 @@ struct PanelRoutes: RouteCollection {
         guard let password = settings.password else { return response }
 
         let attempt = try request.content.decode(SignIn.self).password
-        try await limiter.check(attempt, against: password, from: request.remoteAddress?.ipAddress ?? "unknown")
+        try await limiter.check(attempt, against: password, from: request.clientAddress)
         response.cookies = sessions.start()
 
         return response
@@ -92,9 +92,8 @@ struct PanelRoutes: RouteCollection {
 
     @Sendable private func rename(_ request: Request) async throws -> Video {
         let title = try Video.validTitle(request.content.decode(TitleChange.self).title)
-        let video = try await library.rename(request.parameters.require("id"), to: title)
 
-        return video
+        return try await library.rename(request.parameters.require("id"), to: title)
     }
 
     @Sendable private func delete(_ request: Request) async throws -> HTTPStatus {

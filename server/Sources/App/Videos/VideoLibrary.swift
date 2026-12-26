@@ -35,14 +35,12 @@ actor VideoLibrary {
     }
 
     func file(named filename: String) -> URL? {
-        guard let video = videos.first(where: { $0.filename == filename }) else { return nil }
-
-        return mediaDirectory.appendingPathComponent(video.filename)
+        videos.first { $0.filename == filename }.map(mediaURL)
     }
 
     func add(_ upload: URL, title: String, duration: Double, size: Int64) throws -> Video {
         let video = Video(id: Video.makeID(title: title), title: title, duration: duration, size: size)
-        let destination = mediaDirectory.appendingPathComponent(video.filename)
+        let destination = mediaURL(for: video)
         try FileManager.default.moveItem(at: upload, to: destination)
 
         do {
@@ -70,7 +68,11 @@ actor VideoLibrary {
         let removed = remaining.remove(at: index)
         try replace(with: remaining)
 
-        try? FileManager.default.removeItem(at: mediaDirectory.appendingPathComponent(removed.filename))
+        try? FileManager.default.removeItem(at: mediaURL(for: removed))
+    }
+
+    private func mediaURL(for video: Video) -> URL {
+        mediaDirectory.appendingPathComponent(video.filename)
     }
 
     private func index(of id: String) throws -> Int {

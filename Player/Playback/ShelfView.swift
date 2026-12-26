@@ -54,7 +54,7 @@ struct ShelfView<Drag: Gesture>: View {
         .onChange(of: isOpen) { isTitleFocused = isOpen }
         .alert(
             notice?.title ?? "",
-            isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
+            isPresented: $notice.isPresent(),
             presenting: notice
         ) { notice in
             if case .serverNeeded = notice {
@@ -76,7 +76,7 @@ struct ShelfView<Drag: Gesture>: View {
                 .accessibilityHidden(true)
 
             HStack(spacing: 12) {
-                Text("\(app.library.activeProfile.name) playlist")
+                Text(PlaybackText.playlistTitle(app.library.activeProfile))
                     .font(.headline)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityAddTraits(.isHeader)

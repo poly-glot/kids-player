@@ -280,26 +280,12 @@ final class LibraryStore {
     }
 
     private func downloadAll(_ ids: [String], from server: ServerAddress) async throws {
-        let failure = await withTaskGroup(of: (any Error)?.self) { group in
-            var waiting = ids.makeIterator()
-            var failure: (any Error)?
+        var failure: (any Error)?
 
-            func startNext() {
-                guard let id = waiting.next() else { return }
-
-                group.addTask { await self.downloadFailure(id, from: server) }
-            }
-
-            for _ in 0..<Self.simultaneousDownloads {
-                startNext()
-            }
-
-            while let result = await group.next() {
-                failure = result ?? failure
-                startNext()
-            }
-
-            return failure
+        await runBounded(ids, limit: Self.simultaneousDownloads) { id in
+            await self.downloadFailure(id, from: server)
+        } onOutput: { result in
+            if let result { failure = result }
         }
 
         if let failure { throw failure }

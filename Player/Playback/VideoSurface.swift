@@ -13,11 +13,7 @@ struct VideoSurface: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ view: PlayerLayerView, context: Context) {
-        guard view.playerLayer?.player !== player else { return }
-
-        view.playerLayer?.player = player
-    }
+    func updateUIView(_ view: PlayerLayerView, context: Context) {}
 }
 
 final class PlayerLayerView: UIView {

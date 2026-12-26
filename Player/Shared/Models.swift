@@ -38,13 +38,14 @@ nonisolated struct Profile: Codable, Identifiable, Hashable, Sendable {
 
 nonisolated struct ServerAddress: Codable, Hashable, Sendable {
     static let defaultPort = 9330
+    static let ports = 1...65_535
 
     let host: String
     let port: Int
 
     init?(host: String, port: Int) {
         let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard Self.isAddress(trimmed), (1...65_535).contains(port) else { return nil }
+        guard Self.isAddress(trimmed), Self.ports.contains(port) else { return nil }
 
         self.host = trimmed
         self.port = port

@@ -68,38 +68,27 @@ final class NetworkScanner {
         let session = ServerProbe.makeSession()
         defer { session.invalidateAndCancel() }
 
-        await withTaskGroup(of: ServerProbe.Outcome.self) { group in
-            var waiting = addresses.makeIterator()
-            var tried = 0
-            var wasDenied = false
+        var tried = 0
+        var wasDenied = false
 
-            for _ in 0..<Self.concurrentProbes {
-                guard let address = waiting.next() else { break }
+        await runBounded(addresses, limit: Self.concurrentProbes) { address in
+            await ServerProbe(address: address, session: session).run()
+        } onOutput: { outcome in
+            guard !Task.isCancelled else { return }
 
-                group.addTask { await ServerProbe(address: address, session: session).run() }
+            tried += 1
+            progress = Double(tried) / Double(addresses.count)
+
+            switch outcome {
+            case let .found(server): insert(server)
+            case .denied: wasDenied = true
+            case .nothing: break
             }
-
-            for await outcome in group {
-                guard !Task.isCancelled else { return }
-
-                tried += 1
-                progress = Double(tried) / Double(addresses.count)
-
-                switch outcome {
-                case let .found(server): insert(server)
-                case .denied: wasDenied = true
-                case .nothing: break
-                }
-
-                guard let address = waiting.next() else { continue }
-
-                group.addTask { await ServerProbe(address: address, session: session).run() }
-            }
-
-            guard wasDenied, found.isEmpty else { return }
-
-            failure = .localNetworkDenied
         }
+
+        guard wasDenied, found.isEmpty, !Task.isCancelled else { return }
+
+        failure = .localNetworkDenied
     }
 
     private func insert(_ server: DiscoveredServer) {

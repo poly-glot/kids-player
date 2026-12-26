@@ -34,7 +34,7 @@ struct SyncSection: View {
         let saved = savedCount
         let partial = app.library.downloadProgress
             .filter { !app.library.isDownloaded($0.key) }
-            .reduce(0) { $0 + min(max($1.value, 0), 1) }
+            .reduce(0) { $0 + $1.value }
 
         return ProgressView(value: min(Double(saved) + partial, Double(total)), total: Double(max(total, 1))) {
             Text(total == 0 ? "Getting the video list" : "Saved \(saved) of \(total) videos")

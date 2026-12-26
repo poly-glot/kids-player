@@ -48,16 +48,14 @@ struct TransportControls: View {
         diameter: CGFloat = 48,
         action: @escaping () -> Void
     ) -> some View {
-        Button { act(action) } label: {
+        Button {
+            onInteraction()
+            action()
+        } label: {
             Image(systemName: symbol)
                 .font(.system(size: diameter * 0.44, weight: .semibold))
         }
         .buttonStyle(OverlayButtonStyle(diameter: diameter))
         .accessibilityLabel(label)
-    }
-
-    private func act(_ action: () -> Void) {
-        onInteraction()
-        action()
     }
 }

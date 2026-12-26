@@ -33,7 +33,7 @@ struct PhoneFacingRoutes: RouteCollection {
 
     @Sendable private func connect(_ request: Request, _ socket: WebSocket) {
         let id = UUID()
-        let address = request.remoteAddress?.ipAddress ?? "unknown"
+        let address = request.clientAddress
         let (messages, continuation) = AsyncStream<String>.makeStream()
 
         sockets.add(socket, id: id)
