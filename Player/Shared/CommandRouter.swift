@@ -58,6 +58,8 @@ final class CommandRouter {
             playback.seek(to: position)
         case .play:
             try requireVideo()
+            guard playback.failureMessage == nil else { throw RemoteFailure.playbackFailed }
+
             playback.play()
         case .pause:
             try requireVideo()
@@ -101,6 +103,7 @@ final class CommandRouter {
             || isOnlyCued
         let isStillWanted = latestLoad == thisLoad
             && connection.server == sender
+            && connection.status != .offline
             && library.activeProfile.videoIDs.contains(videoID)
             && isSelectionUnchanged
             && library.activeProfile.id == profileBeforeDownload

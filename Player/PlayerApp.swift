@@ -21,6 +21,9 @@ struct PlayerApp: App {
         .onChange(of: app.library.playable.map(\.id), initial: true) {
             app.playlistChanged()
         }
+        .onChange(of: app.connection.server) { _, server in
+            app.library.cancelTransfers(notFrom: server)
+        }
         .onChange(of: app.connection.status, initial: true) { _, status in
             UIApplication.shared.isIdleTimerDisabled = status == .connected
         }

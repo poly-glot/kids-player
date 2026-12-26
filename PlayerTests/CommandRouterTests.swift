@@ -97,6 +97,53 @@ struct CommandRouterTests {
         #expect(rig.playback.currentVideo == nil)
     }
 
+    @Test(.timeLimit(.minutes(1))) func videoDoesNotStartAfterDisconnect() async throws {
+        let rig = try makeRig(missing: ["m"], kids: ["m"])
+        let server = try StubServer()
+        rig.connection.connect(to: try await server.start())
+        defer { server.stop() }
+        server.route("/files/m", .init(body: Data("abcd".utf8)))
+
+        let running = Task { await rig.router.run(load("m")) }
+        while rig.library.downloadProgress["m"] == nil { await Task.yield() }
+        rig.connection.disconnect()
+        await running.value
+
+        #expect(rig.playback.currentVideo == nil)
+    }
+
+    @Test(.timeLimit(.minutes(1))) func playIsRefusedForAVideoThatCannotPlay() async throws {
+        let rig = try makeRig(saved: ["a"], kids: ["a"])
+        let server = try await WebSocketServer.start()
+        defer { rig.connection.disconnect(); server.stop() }
+        rig.connection.connect(to: try server.address)
+        try await eventually { server.texts.count == 1 }
+
+        rig.playback.load(video("a"), autoplay: false)
+        try await eventually { rig.playback.failureMessage != nil }
+        await rig.router.run(RemoteCommand(id: 3, action: .play))
+
+        try await eventually { server.texts.contains { $0.contains("playback_failed") } }
+    }
+
+    @Test func switchingServerStopsTheOldSync() async throws {
+        let rig = try makeRig(kids: [])
+        let slow = try StubServer(), other = try StubServer()
+        let slowAddress = try await slow.start(), otherAddress = try await other.start()
+        defer { slow.stop(); other.stop() }
+        slow.route("/videos", .init(body: try JSONEncoder().encode([video("slow"), video("stuck"), video("later")])))
+        slow.route("/files/slow", .init(stalls: true))
+        slow.route("/files/stuck", .init(stalls: true))
+
+        let running = Task { try await rig.library.sync(from: slowAddress) }
+        try await eventually { slow.requestCount("/files/slow") + slow.requestCount("/files/stuck") == 2 }
+        rig.library.cancelTransfers(notFrom: otherAddress)
+
+        await #expect(throws: (any Error).self) { try await running.value }
+        #expect(!rig.library.isSyncing)
+        #expect(slow.requestCount("/files/later") == 0)
+    }
+
     @Test func latestLoadWinsWhenIDsAreReused() async throws {
         let rig = try makeRig(missing: ["old", "new"], kids: ["old", "new"])
         let server = try StubServer()

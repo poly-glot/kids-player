@@ -4,6 +4,7 @@ const phoneFailures = {
     download_failed: 'The phone could not download that video.',
     empty_playlist: 'This playlist has no videos ready to play. Add some on the phone.',
     no_reply: 'The phone did not answer. Check that Player is open.',
+    playback_failed: 'The phone could not play that video. The file may be damaged.',
     no_video: 'Nothing is loaded on the phone. Pick a video first.',
     not_in_profile: 'That video is not in this profile’s playlist. Add it in Profiles on the phone.',
     superseded: 'Something newer was chosen, so that video did not play.',
