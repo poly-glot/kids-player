@@ -20,7 +20,7 @@ struct ProfilesView: View {
 
     @State private var naming: Naming?
     @State private var name = ""
-    @State private var isConfirmingDelete = false
+    @State private var deleting: Profile?
 
     var body: some View {
         NavigationStack {
@@ -69,6 +69,14 @@ struct ProfilesView: View {
         }
     }
 
+    private var isDeleting: Binding<Bool> {
+        Binding {
+            deleting != nil
+        } set: { isPresented in
+            if !isPresented { deleting = nil }
+        }
+    }
+
     private var profilesSection: some View {
         let active = app.library.activeProfile
 
@@ -82,14 +90,15 @@ struct ProfilesView: View {
             Button("Rename \(active.name)") { ask(.renaming(active.id), prefill: active.name) }
 
             if app.library.profiles.count > 1 {
-                Button("Delete \(active.name)", role: .destructive) { isConfirmingDelete = true }
+                Button("Delete \(active.name)", role: .destructive) { deleting = active }
                     .confirmationDialog(
-                        "Delete \(active.name)?",
-                        isPresented: $isConfirmingDelete,
-                        titleVisibility: .visible
-                    ) {
-                        Button("Delete profile", role: .destructive) { app.deleteProfile(active.id) }
-                    } message: {
+                        "Delete \(deleting?.name ?? "")?",
+                        isPresented: isDeleting,
+                        titleVisibility: .visible,
+                        presenting: deleting
+                    ) { profile in
+                        Button("Delete profile", role: .destructive) { app.deleteProfile(profile.id) }
+                    } message: { _ in
                         Text("Its playlist is removed. The videos stay on this iPhone.")
                     }
             }
