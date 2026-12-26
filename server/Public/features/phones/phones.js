@@ -27,8 +27,10 @@ export const createPhones = ({ onSignOut, store }) => {
             selectedId: selectedPhone(state)?.id ?? '',
         }),
         ({ isLive, phones, selectedId }) => {
+            const options = phones.map(({ address, device, id }) => ({ label: `${device} (${address})`, value: id }));
+
             picker.hidden = phones.length < 2;
-            setOptions(select, phones.map(({ address, device, id }) => ({ label: `${device} (${address})`, value: id })), selectedId);
+            setOptions(select, options, selectedId);
             setText(part(root, 'status'), statusText({ isLive, phones }));
         },
     );
