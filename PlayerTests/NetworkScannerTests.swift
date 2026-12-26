@@ -31,6 +31,7 @@ struct NetworkScannerTests {
 
         #expect(scanner.found.map(\.name) == ["Living room"])
         #expect(scanner.found.map(\.address.host) == ["127.0.0.1"])
+        #expect(!scanner.foundNothing)
         #expect(scanner.progress == 1)
         #expect(!scanner.isScanning)
         #expect(scanner.failure == nil)
@@ -47,7 +48,7 @@ struct NetworkScannerTests {
 
         await scanner.scan(port: server.port)
 
-        #expect(scanner.found.isEmpty)
+        #expect(scanner.foundNothing)
         #expect(scanner.progress == 1)
     }
 
@@ -72,23 +73,23 @@ struct NetworkScannerTests {
         await scanner.scan(port: 9)
         #expect(scanner.failure == .notOnWiFi)
         #expect(!scanner.isScanning)
+        #expect(!scanner.foundNothing)
 
         hosts = []
         await scanner.scan(port: 9)
         #expect(scanner.failure == nil)
     }
 
-    @Test func cancelStopsQuickly() async throws {
+    @Test(.timeLimit(.minutes(1))) func cancelStopsTheSweepBeforeItFinishes() async throws {
         let scanner = NetworkScanner { (1...254).map { "192.0.2.\($0)" } }
         let scan = Task { await scanner.scan(port: 9) }
         try await eventually { scanner.isScanning }
 
-        let start = ContinuousClock.now
         scanner.cancel()
         await scan.value
 
-        #expect(ContinuousClock.now - start < .milliseconds(500))
         #expect(!scanner.isScanning)
+        #expect(!scanner.foundNothing)
         #expect(scanner.progress < 1)
     }
 

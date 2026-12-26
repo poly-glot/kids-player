@@ -10,7 +10,6 @@ struct ScanSection: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var scanTask: Task<Void, Never>?
-    @State private var foundNothing = false
 
     var body: some View {
         Section {
@@ -29,7 +28,7 @@ struct ScanSection: View {
                 row(server)
             }
 
-            if foundNothing {
+            if app.scanner.foundNothing {
                 Text("No servers found")
             }
 
@@ -75,7 +74,6 @@ struct ScanSection: View {
             return
         }
 
-        foundNothing = false
         scanTask = Task {
             await app.scanner.scan(port: number)
             guard !Task.isCancelled else { return }
@@ -91,7 +89,6 @@ struct ScanSection: View {
         }
 
         let count = app.scanner.found.count
-        foundNothing = count == 0
 
         guard count > 0 else {
             announce("No servers found")
