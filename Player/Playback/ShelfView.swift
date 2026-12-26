@@ -25,7 +25,7 @@ struct ShelfView<Drag: Gesture>: View {
     @AccessibilityFocusState private var isTitleFocused: Bool
 
     let layout: PlayerLayout
-    let isOpen: Bool
+    @Binding var isOpen: Bool
     let isShowing: Bool
     let drag: Drag
     let close: () -> Void
