@@ -26,7 +26,7 @@ nonisolated struct Profile: Codable, Identifiable, Hashable, Sendable {
     var videoIDs: [String] = []
     var repeatMode: RepeatMode = .next
 
-    static let starters = [Profile(id: "kids", name: "Kids"), Profile(id: "me", name: "Me")]
+    static let starters = [Profile(id: "kids", name: String(localized: "Kids")), Profile(id: "me", name: String(localized: "Me"))]
     static let longestName = 20
 
     static func validName(_ name: String) -> String? {
@@ -109,8 +109,8 @@ nonisolated struct ServerInfo: Codable, Sendable {
 
     var directAddress: ServerAddress? {
         guard let direct,
-              let address = ServerAddress(host: direct, port: ServerAddress.defaultPort(for: direct)),
-              address.isPublic
+            let address = ServerAddress(host: direct, port: ServerAddress.defaultPort(for: direct)),
+            address.isPublic
         else { return nil }
 
         return address

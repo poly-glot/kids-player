@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 
 @Observable
 final class NetworkScanner {
@@ -38,10 +39,12 @@ final class NetworkScanner {
         failure = nil
 
         guard let hosts = findHosts() else {
+            Log.remote.notice("Scan skipped: not on Wi-Fi")
             failure = .notOnWiFi
             return
         }
 
+        Log.remote.info("Scanning \(hosts.count, privacy: .public) hosts on port \(port, privacy: .public)")
         phase = .scanning
         let sweep = Task { await probe(hosts.compactMap { ServerAddress(host: $0, port: port) }) }
         self.sweep = sweep
@@ -56,6 +59,7 @@ final class NetworkScanner {
 
         self.sweep = nil
         phase = .finished
+        Log.remote.info("Scan finished: \(self.found.count, privacy: .public) servers")
     }
 
     func cancel() {
@@ -88,6 +92,7 @@ final class NetworkScanner {
 
         guard wasDenied, found.isEmpty, !Task.isCancelled else { return }
 
+        Log.remote.error("Scan blocked: local network access denied")
         failure = .localNetworkDenied
     }
 
@@ -98,3 +103,14 @@ final class NetworkScanner {
         found.sort { $0.address.host.compare($1.address.host, options: .numeric) == .orderedAscending }
     }
 }
+
+#if DEBUG
+extension NetworkScanner {
+    func showForPreview(_ phase: Phase, progress: Double = 0, found: [DiscoveredServer] = [], failure: Failure? = nil) {
+        self.phase = phase
+        self.progress = progress
+        self.found = found
+        self.failure = failure
+    }
+}
+#endif

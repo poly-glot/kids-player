@@ -57,6 +57,8 @@ Copy the `player_wif_provider` and `player_gcp_sa_email` outputs into this repos
 
 On Cloud Run the control panel works once you sign in. The iPhone app connects too: enter the site's name, such as `player.junaid.guru`, and the control panel password. The app keeps the password in the iPhone's Keychain. It signs in through the site, then uses the service's own `run.app` address for videos and remote commands, because Firebase Hosting cannot carry WebSockets or long downloads. Uploads from the panel are limited to 32 MB there. Signing in again is needed after the service has been idle, because sessions are kept in memory.
 
+**Known limit.** Videos download in the background, so they carry on while the iPhone is locked. iOS follows a redirect in a background download before the app can check it. If the server ever redirected a video to another site, that site would receive the session cookie; the app would still refuse the file. The server never redirects video files, so this is accepted. Do not add such a redirect.
+
 ### Downloading from YouTube
 
 The server does not download from YouTube, because YouTube refuses requests from cloud servers. Download on your own computer with the Docker script, then upload the file in the panel:

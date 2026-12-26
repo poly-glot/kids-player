@@ -49,11 +49,11 @@ struct SyncSection: View {
         switch outcome {
         case .succeeded:
             let count = savedCount
-            let videos = count == 1 ? "1 video is" : "\(count) videos are"
+            let videos = count == 1 ? String(localized: "1 video is") : String(localized: "\(count) videos are")
 
-            return "\(videos) on this iPhone. New videos join a playlist only once you add them in Profiles."
+            return String(localized: "\(videos) on this iPhone. New videos join a playlist only once you add them in Profiles.")
         case .failed:
-            return "Sync failed. Check the server and try again."
+            return String(localized: "Sync failed. Check the server and try again.")
         }
     }
 
@@ -76,3 +76,37 @@ struct SyncSection: View {
         announce(message(for: result))
     }
 }
+
+#if DEBUG
+#Preview("No server") {
+    PreviewApp(.empty) { _ in
+        Form {
+            SyncSection()
+        }
+    }
+}
+
+#Preview("Server saved") {
+    PreviewApp(.downloaded, prepare: { $0.showConnection(.offline) }) { _ in
+        Form {
+            SyncSection()
+        }
+    }
+}
+
+#Preview("Getting the video list") {
+    PreviewApp(.empty, prepare: { $0.showSync() }) { _ in
+        Form {
+            SyncSection()
+        }
+    }
+}
+
+#Preview("Saving videos") {
+    PreviewApp(.downloaded, prepare: { $0.showSync() }) { _ in
+        Form {
+            SyncSection()
+        }
+    }
+}
+#endif

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Player
 
 struct RemoteMessagesTests {
@@ -52,7 +53,10 @@ struct RemoteMessagesTests {
     }
 
     @Test(arguments: [
-        (#"{"id":1,"type":"load","videoId":"reef","position":4.5,"autoplay":false}"#, RemoteCommand.Action.load(videoID: "reef", position: 4.5, autoplay: false)),
+        (
+            #"{"id":1,"type":"load","videoId":"reef","position":4.5,"autoplay":false}"#,
+            RemoteCommand.Action.load(videoID: "reef", position: 4.5, autoplay: false)
+        ),
         (#"{"id":1,"type":"seek","position":12}"#, .seek(position: 12)),
         (#"{"id":1,"type":"play"}"#, .play),
         (#"{"id":1,"type":"pause"}"#, .pause),
@@ -89,7 +93,8 @@ struct RemoteMessagesTests {
     }
 
     @Test(arguments: [
-        " ", "192.168.1.2:9330", "http://192.168.1.2", "my server", "192.168.1.2/", "fe80::1%en0", ".local", "nas", "300.1.1.1", "example.com:443", "https://example.com", "example.com/", "-a.example.com", "a..com"
+        " ", "192.168.1.2:9330", "http://192.168.1.2", "my server", "192.168.1.2/", "fe80::1%en0", ".local", "nas", "300.1.1.1", "example.com:443",
+        "https://example.com", "example.com/", "-a.example.com", "a..com"
     ])
     func addressRefusesAnythingButAHostName(host: String) {
         #expect(ServerAddress(host: host, port: 9330) == nil)
@@ -140,10 +145,11 @@ struct RemoteMessagesTests {
         #expect(try JSONDecoder().decode(ServerAddress.self, from: saved) == ServerAddress(host: "192.168.1.2", port: 9330))
     }
 
-    @Test(arguments: [
-        ("player-1.a.run.app", "player-1.a.run.app"), ("192.168.1.2", nil), ("studio.local", nil),
-        ("localhost", nil), ("evil.example/x", nil), ("a.run.app:8080", nil), (nil, nil)
-    ] as [(String?, String?)])
+    @Test(
+        arguments: [
+            ("player-1.a.run.app", "player-1.a.run.app"), ("192.168.1.2", nil), ("studio.local", nil),
+            ("localhost", nil), ("evil.example/x", nil), ("a.run.app:8080", nil), (nil, nil)
+        ] as [(String?, String?)])
     func directHostMustBeAPublicName(direct: String?, expected: String?) {
         #expect(ServerInfo(app: "player-server", name: "", direct: direct).directAddress?.host == expected)
     }

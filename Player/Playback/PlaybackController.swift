@@ -1,6 +1,7 @@
 import AVFoundation
 import Combine
 import Observation
+import os
 
 @Observable
 final class PlaybackController {
@@ -46,6 +47,7 @@ final class PlaybackController {
 
     func load(_ video: Video, position: Double = 0, autoplay: Bool = true) {
         pause()
+        Log.playback.info("Loading video \(video.id, privacy: .private(mask: .hash))")
 
         let item = AVPlayerItem(url: library.localURL(for: video))
         content = .ready(video)
@@ -157,14 +159,18 @@ final class PlaybackController {
             position = min(position, seconds)
             publishNowPlaying()
         case .failed:
-            fail()
+            fail(item.error)
         default:
             break
         }
     }
 
-    private func fail() {
+    private func fail(_ error: (any Error)?) {
         guard let currentVideo else { return }
+
+        Log.playback.error(
+            "Playback failed for video \(currentVideo.id, privacy: .private(mask: .hash)): \(error?.logCode ?? "no error", privacy: .public) \(error?.localizedDescription ?? "", privacy: .public)"
+        )
 
         content = .failed(currentVideo)
         pause()
@@ -189,7 +195,9 @@ final class PlaybackController {
 
         NotificationCenter.default.publisher(for: AVPlayerItem.failedToPlayToEndTimeNotification, object: item)
             .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.fail() }
+            .sink { [weak self] notification in
+                self?.fail(notification.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? any Error)
+            }
             .store(in: &itemSubscriptions)
     }
 
@@ -244,13 +252,17 @@ final class PlaybackController {
             .store(in: &subscriptions)
 
         AudioSession.outputLosses
-            .sink { [weak self] in self?.pause() }
+            .sink { [weak self] in
+                Log.playback.info("Pausing after losing the audio output")
+                self?.pause()
+            }
             .store(in: &subscriptions)
     }
 
     private func resumeAfterInterruption() {
         guard wantsPlayback else { return }
 
+        Log.playback.info("Resuming after an interruption")
         play()
     }
 }

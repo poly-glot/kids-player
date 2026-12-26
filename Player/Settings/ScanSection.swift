@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct ScanSection: View {
-    private static let nothingFound = "No servers found"
+    private static let nothingFound = String(localized: "No servers found")
 
     let port: String
     let reportError: (String) -> Void
@@ -55,7 +55,9 @@ struct ScanSection: View {
     private func row(_ server: DiscoveredServer) -> some View {
         let address = "\(server.address.host):\(server.address.port)"
 
-        return Button { choose(server) } label: {
+        return Button {
+            choose(server)
+        } label: {
             DetailRow(title: server.name, detail: address)
         }
         .accessibilityLabel(server.name)
@@ -65,7 +67,7 @@ struct ScanSection: View {
 
     private func scan() {
         guard let number = Int(port), ServerAddress.ports.contains(number) else {
-            reportError("The port is a number from 1 to 65535.")
+            reportError(String(localized: "The port is a number from 1 to 65535."))
             return
         }
 
@@ -90,7 +92,7 @@ struct ScanSection: View {
             return
         }
 
-        announce(count == 1 ? "1 server found" : "\(count) servers found")
+        announce(count == 1 ? String(localized: "1 server found") : String(localized: "\(count) servers found"))
     }
 
     private func stop() {
@@ -114,8 +116,58 @@ struct ScanSection: View {
 private extension NetworkScanner.Failure {
     var explanation: String {
         switch self {
-        case .notOnWiFi: "This iPhone is not on Wi-Fi. Join the same network as your server, then scan again."
-        case .localNetworkDenied: "Player is not allowed to look on your network. Turn on Local Network for Player in Settings."
+        case .notOnWiFi: String(localized: "This iPhone is not on Wi-Fi. Join the same network as your server, then scan again.")
+        case .localNetworkDenied: String(localized: "Player is not allowed to look on your network. Turn on Local Network for Player in Settings.")
         }
     }
 }
+
+#if DEBUG
+#Preview("Ready to scan") {
+    PreviewApp(.empty) { _ in
+        Form {
+            ScanSection(port: String(ServerAddress.defaultPort), reportError: { _ in }, choose: { _ in })
+        }
+    }
+}
+
+#Preview("Scanning") {
+    PreviewApp(.empty, prepare: { $0.scanner.showForPreview(.scanning, progress: 0.4, found: Array(DiscoveredServer.previews.prefix(1))) }) { _ in
+        Form {
+            ScanSection(port: String(ServerAddress.defaultPort), reportError: { _ in }, choose: { _ in })
+        }
+    }
+}
+
+#Preview("Servers found") {
+    PreviewApp(.empty, prepare: { $0.scanner.showForPreview(.finished, progress: 1, found: DiscoveredServer.previews) }) { _ in
+        Form {
+            ScanSection(port: String(ServerAddress.defaultPort), reportError: { _ in }, choose: { _ in })
+        }
+    }
+}
+
+#Preview("No servers found") {
+    PreviewApp(.empty, prepare: { $0.scanner.showForPreview(.finished, progress: 1) }) { _ in
+        Form {
+            ScanSection(port: String(ServerAddress.defaultPort), reportError: { _ in }, choose: { _ in })
+        }
+    }
+}
+
+#Preview("Not on Wi-Fi") {
+    PreviewApp(.empty, prepare: { $0.scanner.showForPreview(.idle, failure: .notOnWiFi) }) { _ in
+        Form {
+            ScanSection(port: String(ServerAddress.defaultPort), reportError: { _ in }, choose: { _ in })
+        }
+    }
+}
+
+#Preview("Local network denied") {
+    PreviewApp(.empty, prepare: { $0.scanner.showForPreview(.finished, progress: 1, failure: .localNetworkDenied) }) { _ in
+        Form {
+            ScanSection(port: String(ServerAddress.defaultPort), reportError: { _ in }, choose: { _ in })
+        }
+    }
+}
+#endif

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Player
 
 private extension AppModel {
@@ -51,7 +52,9 @@ nonisolated struct LoadIntentTests {
     @Test func aLoadReplacesAVideoThatWasOnlyCuedWhileItWaited() {
         let empty = Self.changed { $0.currentVideoID = nil }
         let cued = Self.changed { $0.currentVideoID = "a" }
-        let playing = Self.changed { $0.currentVideoID = "a"; $0.isPlaying = true }
+        let playing = Self.changed {
+            $0.currentVideoID = "a"; $0.isPlaying = true
+        }
 
         #expect(LoadIntent(videoID: "m", before: empty).isStillWanted(in: cued))
         #expect(!LoadIntent(videoID: "m", before: empty).isStillWanted(in: playing))

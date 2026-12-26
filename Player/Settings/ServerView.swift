@@ -38,18 +38,19 @@ struct ServerView: View {
 
     private var addressSection: some View {
         Section {
-            field("Address", placeholder: ServerAddress.suggestedHost, text: $host)
+            field(String(localized: "Address"), placeholder: ServerAddress.suggestedHost, text: $host)
                 .keyboardType(.URL)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
 
-            field("Port", placeholder: String(ServerAddress.defaultPort(for: host)), text: $port)
+            field(String(localized: "Port"), placeholder: String(ServerAddress.defaultPort(for: host)), text: $port)
                 .keyboardType(.numberPad)
 
             if let enteredServer, enteredServer.isPublic {
                 let isSaved = app.access.hasPassword(for: enteredServer)
+                let passwordPlaceholder = isSaved ? String(localized: "Saved") : String(localized: "Control panel password")
 
-                field("Password", placeholder: isSaved ? "Saved" : "Control panel password", text: $password, isSecure: true)
+                field(String(localized: "Password"), placeholder: passwordPlaceholder, text: $password, isSecure: true)
                     .textContentType(.password)
             }
 
@@ -93,11 +94,12 @@ struct ServerView: View {
     }
 
     private var unreachable: String {
-        let advice = app.connection.server?.isPublic == true
-            ? "your internet connection"
-            : "that Player is allowed to use the local network"
+        let advice =
+            app.connection.server?.isPublic == true
+            ? String(localized: "your internet connection")
+            : String(localized: "that Player is allowed to use the local network")
 
-        return "Cannot reach the server. Check the address, and \(advice)."
+        return String(localized: "Cannot reach the server. Check the address, and \(advice).")
     }
 
     private func field(_ label: String, placeholder: String, text: Binding<String>, isSecure: Bool = false) -> some View {
@@ -132,12 +134,12 @@ struct ServerView: View {
 
     private func connect() {
         guard let server = enteredServer else {
-            report("Check the address and port. The port is a number from 1 to 65535.")
+            report(String(localized: "Check the address and port. The port is a number from 1 to 65535."))
             return
         }
 
         if server.isPublic, !password.isEmpty, !app.access.setPassword(password, for: server) {
-            report("The password could not be saved on this iPhone. Try again.")
+            report(String(localized: "The password could not be saved on this iPhone. Try again."))
             return
         }
 
@@ -161,9 +163,80 @@ struct ServerView: View {
 private extension SignInFailure {
     var explanation: String {
         switch self {
-        case .passwordNeeded: "Enter the password for this server. It is the one you use for the control panel."
-        case .tooManyAttempts: "Too many sign-in attempts. Wait a minute, then try again."
-        case .wrongPassword: "The password is wrong. Type it again and connect."
+        case .passwordNeeded: String(localized: "Enter the password for this server. It is the one you use for the control panel.")
+        case .tooManyAttempts: String(localized: "Too many sign-in attempts. Wait a minute, then try again.")
+        case .wrongPassword: String(localized: "The password is wrong. Type it again and connect.")
         }
     }
 }
+
+#if DEBUG
+#Preview("Offline, first run") {
+    PreviewApp(.empty) { _ in
+        ServerView()
+    }
+}
+
+#Preview("Offline, saved server") {
+    PreviewApp(.downloaded, prepare: { $0.showConnection(.offline) }) { _ in
+        ServerView()
+    }
+}
+
+#Preview("Connecting") {
+    PreviewApp(.downloaded, prepare: { $0.showConnection(.connecting) }) { _ in
+        ServerView()
+    }
+}
+
+#Preview("Cannot reach the server") {
+    PreviewApp(.downloaded, prepare: { $0.showConnection(.retrying) }) { _ in
+        ServerView()
+    }
+}
+
+#Preview("Connected") {
+    PreviewApp(.downloaded, prepare: { $0.showConnection(.connected) }) { _ in
+        ServerView()
+    }
+}
+
+#Preview("Connected, public server") {
+    PreviewApp(.downloaded, prepare: { $0.showConnection(.connected, host: ServerAddress.suggestedHost) }) { _ in
+        ServerView()
+    }
+}
+
+#Preview("Password needed") {
+    PreviewApp(
+        .empty,
+        prepare: {
+            $0.showConnection(.offline, host: ServerAddress.suggestedHost, signInFailure: .passwordNeeded)
+        }
+    ) { _ in
+        ServerView()
+    }
+}
+
+#Preview("Wrong password") {
+    PreviewApp(
+        .empty,
+        prepare: {
+            $0.showConnection(.offline, host: ServerAddress.suggestedHost, signInFailure: .wrongPassword)
+        }
+    ) { _ in
+        ServerView()
+    }
+}
+
+#Preview("Too many attempts") {
+    PreviewApp(
+        .empty,
+        prepare: {
+            $0.showConnection(.offline, host: ServerAddress.suggestedHost, signInFailure: .tooManyAttempts)
+        }
+    ) { _ in
+        ServerView()
+    }
+}
+#endif

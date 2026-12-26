@@ -78,7 +78,7 @@ struct PlayerHeader: View {
         }
         .buttonStyle(OverlayButtonStyle())
         .accessibilityLabel("Profile, \(name)")
-        .accessibilityInputLabels(["Profile", name])
+        .accessibilityInputLabels([String(localized: "Profile"), name])
     }
 
     private var serverButton: some View {
@@ -92,7 +92,7 @@ struct PlayerHeader: View {
         }
         .buttonStyle(OverlayButtonStyle())
         .accessibilityLabel("Server, \(status.title)")
-        .accessibilityInputLabels(["Server", status.title])
+        .accessibilityInputLabels([String(localized: "Server"), status.title])
     }
 }
 
@@ -105,3 +105,89 @@ private extension RemoteConnection.Status {
         }
     }
 }
+
+#if DEBUG
+#Preview("With video") {
+    PreviewApp(.downloaded) { _ in
+        PreviewLayout { layout in
+            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
+                .padding(.horizontal, layout.margin)
+                .padding(.top, layout.insets.top + 8)
+                .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+}
+
+#Preview("With video, landscape", traits: .landscapeLeft) {
+    PreviewApp(.downloaded) { _ in
+        PreviewLayout { layout in
+            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
+                .padding(.horizontal, layout.margin)
+                .padding(.top, layout.insets.top + 8)
+                .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+}
+
+#Preview("Long title") {
+    PreviewApp(
+        .downloaded,
+        prepare: { app in
+            guard let longest = app.library.playlist.last else { return }
+
+            app.playback.load(longest, autoplay: false)
+        }
+    ) { _ in
+        PreviewLayout { layout in
+            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
+                .padding(.horizontal, layout.margin)
+                .padding(.top, layout.insets.top + 8)
+                .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+}
+
+#Preview("Playback failed") {
+    PreviewApp(.unplayable) { _ in
+        PreviewLayout { layout in
+            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
+                .padding(.horizontal, layout.margin)
+                .padding(.top, layout.insets.top + 8)
+                .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+}
+
+#Preview("No video") {
+    PreviewApp(.empty) { _ in
+        PreviewLayout { layout in
+            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
+                .padding(.horizontal, layout.margin)
+                .padding(.top, layout.insets.top + 8)
+                .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+}
+
+#Preview("Connecting") {
+    PreviewApp(.downloaded, prepare: { $0.showConnection(.connecting) }) { _ in
+        PreviewLayout { layout in
+            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
+                .padding(.horizontal, layout.margin)
+                .padding(.top, layout.insets.top + 8)
+                .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+}
+
+#Preview("Connected") {
+    PreviewApp(.downloaded, prepare: { $0.showConnection(.connected) }) { _ in
+        PreviewLayout { layout in
+            PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
+                .padding(.horizontal, layout.margin)
+                .padding(.top, layout.insets.top + 8)
+                .frame(maxHeight: .infinity, alignment: .top)
+        }
+    }
+}
+#endif

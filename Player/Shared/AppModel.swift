@@ -19,15 +19,17 @@ final class AppModel {
     @ObservationIgnored let router: CommandRouter
 
     init(
-        directory: URL = .applicationSupportDirectory.appending(path: "Library"),
-        defaults: UserDefaults = .standard,
-        deviceName: String = UIDevice.current.name
+        access: ServerAccess = ServerAccess(passwords: LaunchStorage.current.passwords),
+        directory: URL = LaunchStorage.current.directory,
+        defaults: UserDefaults = LaunchStorage.current.defaults,
+        deviceName: String = UIDevice.current.name,
+        scanner: NetworkScanner = NetworkScanner()
     ) {
-        access = ServerAccess()
+        self.access = access
         library = LibraryStore(directory: directory, access: access)
         playback = PlaybackController(library: library)
         connection = RemoteConnection(defaults: defaults, access: access)
-        scanner = NetworkScanner()
+        self.scanner = scanner
         router = CommandRouter(
             library: library,
             playback: playback,

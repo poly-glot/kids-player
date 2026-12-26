@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Player
 
 @Suite(.serialized)
@@ -72,7 +73,7 @@ struct RemoteConnectionTests {
         defer { server.stop() }
         let connection = makeConnection(try makeDefaults())
         connection.connect(to: try server.address)
-        try await eventually { connection.status == .connected }
+        try await eventually { server.texts.count == 1 }
 
         (1...50).forEach { connection.send(.ok(id: $0)) }
         try await eventually { server.texts.count == 51 }

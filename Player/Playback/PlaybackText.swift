@@ -1,8 +1,8 @@
 import Foundation
 
 enum PlaybackText {
-    static let failure = "This video could not be played."
-    static let notDownloaded = "Not downloaded"
+    static let failure = String(localized: "This video could not be played.")
+    static let notDownloaded = String(localized: "Not downloaded")
 
     private static let longestSeconds = 359_999.0
 
@@ -20,27 +20,27 @@ enum PlaybackText {
     }
 
     static func spokenProgress(_ position: Double, of duration: Double) -> String {
-        "\(spoken(position)) of \(spoken(duration))"
+        String(localized: "\(spoken(position)) of \(spoken(duration))")
     }
 
     static func playlistTitle(_ profile: Profile) -> String {
-        "\(profile.name) playlist"
+        String(localized: "\(profile.name) playlist")
     }
 
     static func endAction(_ mode: RepeatMode) -> String {
         switch mode {
-        case .one: "When this video ends: repeat it"
-        case .next: "When this video ends: play next"
+        case .one: String(localized: "When this video ends: repeat it")
+        case .next: String(localized: "When this video ends: play next")
         }
     }
 
     static func status(of video: Video, isCurrent: Bool, isDownloaded: Bool, progress: Double?) -> String {
-        if isCurrent { return "Playing now" }
-        if isDownloaded { return "Saved, \(video.size.formatted(.byteCount(style: .file)))" }
+        if isCurrent { return String(localized: "Playing now") }
+        if isDownloaded { return String(localized: "Saved, \(video.size.formatted(.byteCount(style: .file)))") }
 
         guard let progress, progress.isFinite else { return notDownloaded }
 
-        return "Downloading \(Int(progress * 100))%"
+        return String(localized: "Downloading \(Int(progress * 100))%")
     }
 
     private static func wholeSeconds(_ seconds: Double) -> Duration {

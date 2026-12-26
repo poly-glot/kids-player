@@ -64,3 +64,25 @@ struct SeekBar: View {
         }
     }
 }
+
+#if DEBUG
+#Preview("At the start", traits: .sizeThatFitsLayout) {
+    @Previewable @State var isScrubbing = false
+
+    PreviewApp(.downloaded) { _ in
+        SeekBar(isScrubbing: $isScrubbing)
+            .padding()
+            .background(.black)
+    }
+}
+
+#Preview("Half way", traits: .sizeThatFitsLayout) {
+    @Previewable @State var isScrubbing = false
+
+    PreviewApp(.downloaded, prepare: { $0.seekHalfway() }) { _ in
+        SeekBar(isScrubbing: $isScrubbing)
+            .padding()
+            .background(.black)
+    }
+}
+#endif

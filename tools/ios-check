@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -eu
+
+COVERAGE_FLOOR=55
+
+fail() {
+    echo "ios-check: $1" >&2
+    exit 1
+}
+
+mode=unit
+case "${1:-}" in
+    "") ;;
+    --ui) mode=ui ;;
+    *) fail "usage: tools/ios-check [--ui]" ;;
+esac
+
+if [ "$mode" = ui ]; then
+    [ -n "${PLAYER_PASSWORD:-}" ] || fail "UI tests failed: PLAYER_PASSWORD is not set"
+    export TEST_RUNNER_PLAYER_PASSWORD="$PLAYER_PASSWORD"
+fi
+
+cd "$(dirname "$0")/.."
+
+sources=(Player PlayerTests)
+if [ -d PlayerUITests ]; then
+    sources+=(PlayerUITests)
+fi
+
+[ -f .swift-format ] || fail "lint failed: .swift-format is missing"
+xcrun swift-format lint --strict --recursive --configuration .swift-format "${sources[@]}" \
+    || fail "lint failed"
+
+find "${sources[@]}" -name '*.swift' -print0 | xargs -0 perl -0777 -ne '
+    while (/(?<string>(?<hash>\#*+)(?<quote>"""|")(?:\\\k<hash>(?<group>\((?:(?&string)|(?&group)|[^()"])*+\))|\\\k<hash>.|(?!\k<quote>\k<hash>).)*+\k<quote>\k<hash>)|(?<comment>\/\/|\/\*)/sg) {
+        next unless defined $+{comment};
+        my $line = 1 + (substr($_, 0, $-[0]) =~ tr/\n//);
+        print STDERR "$ARGV:$line: comment\n";
+        $found = 1;
+    }
+    END { exit($found ? 1 : 0) }
+' || fail "no-comments check failed"
+
+simulator="${IOS_SIMULATOR_ID:-}"
+if [ -z "$simulator" ]; then
+    simulator=$(xcrun simctl list devices available --json | jq -r '
+        [.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone")) | .udid][0] // empty
+    ') || fail "simulator selection failed"
+fi
+[ -n "$simulator" ] || fail "simulator selection failed: no available iPhone"
+xcrun simctl bootstatus "$simulator" -b || fail "simulator boot failed"
+
+results=$(mktemp -d "${TMPDIR:-/tmp}/ios-check.XXXXXX")
+bundle="$results/Test.xcresult"
+
+run_tests() {
+    xcodebuild test \
+        -project Player.xcodeproj \
+        -scheme Player \
+        -destination "id=$simulator" \
+        -resultBundlePath "$bundle" \
+        ${IOS_DERIVED_DATA:+-derivedDataPath "$IOS_DERIVED_DATA"} \
+        SWIFT_TREAT_WARNINGS_AS_ERRORS=YES \
+        "$@"
+}
+
+if [ "$mode" = ui ]; then
+    run_tests -only-testing:PlayerUITests || fail "UI tests failed (result bundle: $bundle)"
+    exit 0
+fi
+
+run_tests -enableCodeCoverage YES -only-testing:PlayerTests \
+    || fail "build and unit tests failed (result bundle: $bundle)"
+
+coverage=$(xcrun xccov view --report --only-targets --json "$bundle" \
+    | jq -er '.[] | select(.name == "Player.app") | .lineCoverage * 10000 | floor / 100') \
+    || fail "coverage check failed: no Player.app coverage in $bundle"
+jq -en "$coverage >= $COVERAGE_FLOOR" >/dev/null \
+    || fail "coverage check failed: ${coverage}% is below the ${COVERAGE_FLOOR}% floor"
+
+echo "ios-check: passed, coverage ${coverage}% (floor ${COVERAGE_FLOOR}%)"

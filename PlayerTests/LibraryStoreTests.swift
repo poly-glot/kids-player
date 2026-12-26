@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+
 @testable import Player
 
 struct LibraryStoreTests {
@@ -159,9 +160,10 @@ struct LibraryStoreTests {
             try await store.sync(from: address)
 
             server.route("/files/b", file("bbbb"))
-            let entries = String(decoding: try JSONEncoder().encode([
-                video("b"), video("b", size: 9), video(""), video("negative", duration: -1), video("empty", size: 0)
-            ]), as: UTF8.self)
+            let entries = String(
+                decoding: try JSONEncoder().encode([
+                    video("b"), video("b", size: 9), video(""), video("negative", duration: -1), video("empty", size: 0)
+                ]), as: UTF8.self)
             server.route("/videos", file(#"[{"id":"broken"},"# + entries.dropFirst()))
             try await store.sync(from: address)
 
@@ -199,12 +201,14 @@ struct LibraryStoreTests {
     @Test func foreignAddressesAreRefused() async throws {
         try await withServer { server, address in
             let store = LibraryStore(directory: directory)
-            server.route("/videos", try list([
-                video("host", url: "http://192.0.2.1:\(address.port)/files/a"),
-                video("port", url: "http://127.0.0.1:1/files/a"),
-                video("scheme", url: "file:///etc/hosts"),
-                video("redirect")
-            ]))
+            server.route(
+                "/videos",
+                try list([
+                    video("host", url: "http://192.0.2.1:\(address.port)/files/a"),
+                    video("port", url: "http://127.0.0.1:1/files/a"),
+                    video("scheme", url: "file:///etc/hosts"),
+                    video("redirect")
+                ]))
             server.route("/files/redirect", .init(status: "302 Found", headers: "Location: http://localhost:\(address.port)/files/a\r\n"))
             server.route("/files/a", file("aaaa"))
 
@@ -223,7 +227,7 @@ struct LibraryStoreTests {
             server.route("/files/a", .init(body: Data("aa".utf8), stalls: true))
             let first = Task { try await store.download("a", from: address) }
             let second = Task { try await store.download("a", from: address) }
-            while server.requestCount("/files/a") < 2 { try await Task.sleep(for: .milliseconds(10)) }
+            try await eventually { server.requestCount("/files/a") == 2 }
             #expect(store.downloadProgress["a"] != nil)
 
             first.cancel()
@@ -240,6 +244,104 @@ struct LibraryStoreTests {
             #expect(server.requestCount("/files/a") == 3)
             #expect(store.isDownloaded("a"))
         }
+    }
+
+    @Test func aDownloadRefusedForAnEndedSessionIsRetriedOnceWithANewOne() async throws {
+        try await withServer { server, address in
+            let passwords = PasswordStore(service: UUID().uuidString)
+            defer { passwords.remove("secret", for: address.host) }
+            let access = ServerAccess(passwords: passwords) { _ in true }
+            #expect(access.setPassword("secret", for: address))
+            server.route(
+                "/api/session",
+                .init(status: "204 No Content", headers: "Set-Cookie: __session=old; Path=/\r\n"),
+                .init(status: "204 No Content", headers: "Set-Cookie: __session=new; Path=/\r\n")
+            )
+            server.route("/info", .init(body: try JSONEncoder().encode(ServerInfo(app: "player-server", name: "Den"))))
+            server.route("/files/a", .init(status: "401 Unauthorized"), file("aaaa"))
+            try fixture.write(videos: [video("a")], profiles: Profile.starters)
+            let store = LibraryStore(directory: directory, access: access)
+
+            try await store.download("a", from: address)
+
+            #expect(store.isDownloaded("a"))
+            #expect(server.cookies("/files/a") == ["__session=old", "__session=new"])
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func backgroundTimeLastsUntilTheNextDownloadIsRunning() async throws {
+        try await withServer { server, address in
+            server.route("/videos", try list([video("a"), video("b"), video("c")]))
+            server.route("/files/a", file("aaaa"))
+            server.route("/files/b", file("bbbb"))
+            server.route("/files/c", .init(stalls: true))
+            let store = LibraryStore(directory: directory)
+            let sync = Task { try await store.sync(from: address) }
+            var hasFinished = false
+            let events = Task {
+                await store.finishBackgroundEvents()
+                hasFinished = true
+            }
+            try await eventually { server.requestCount("/files/c") == 1 && store.isDownloaded("a") && store.isDownloaded("b") }
+            #expect(!hasFinished)
+
+            let downloader = try #require(store.downloader)
+            downloader.urlSessionDidFinishEvents(forBackgroundURLSession: downloader.session)
+            await events.value
+
+            #expect(store.isSyncing)
+            #expect(downloader.waiterCount == 1)
+            store.cancelTransfers(notFrom: nil)
+            await #expect(throws: (any Error).self) { try await sync.value }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1))) func backgroundTimeIsNotGivenBackWhileASyncDownloadIsWaitingToStart() async throws {
+        try await withServer { server, address in
+            let quick = (1...20).map { video("\($0)") }
+            server.route("/videos", try list([video("slow")] + quick))
+            server.route("/files/slow", .init(stalls: true))
+            quick.forEach { server.route("/files/\($0.id)", file("aaaa")) }
+            let store = LibraryStore(directory: directory)
+            let sync = Task { try await store.sync(from: address) }
+            var runningWhenHandedOver: Set<Int> = []
+            try await eventually { store.isSyncing }
+
+            while !quick.map(\.id).allSatisfy(store.isDownloaded) {
+                if store.areDownloadsHandedOver { runningWhenHandedOver.insert(store.downloadProgress.count) }
+                await Task.yield()
+            }
+
+            #expect(runningWhenHandedOver == [2])
+            store.cancelTransfers(notFrom: nil)
+            await #expect(throws: (any Error).self) { try await sync.value }
+        }
+    }
+
+    @Test func aFileInstalledWhileSigningInIsNotFetchedAgain() async throws {
+        try await withServer { server, address in
+            try fixture.write(videos: [video("a")], profiles: Profile.starters)
+            let access = ServerAccess { [fixture] _ in
+                #expect(throws: Never.self) { try fixture.save("aaaa", for: video("a")) }
+                return false
+            }
+            let store = LibraryStore(directory: directory, access: access)
+
+            try await store.download("a", from: address)
+
+            #expect(server.requestCount("/files/a") == 0)
+        }
+    }
+
+    @Test func theDownloaderIsReleasedWithItsStore() async throws {
+        defer { fixture.remove() }
+        var store: LibraryStore? = LibraryStore(directory: directory)
+        weak let downloader = store?.downloader
+        #expect(downloader != nil)
+
+        store = nil
+
+        try await eventually { downloader == nil }
     }
 
     @Test func unknownProfilesAreRefused() {

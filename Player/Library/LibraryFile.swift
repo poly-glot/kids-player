@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 nonisolated struct LibraryFile {
     struct Contents: Codable {
@@ -18,10 +19,22 @@ nonisolated struct LibraryFile {
 
     func load() -> Loaded {
         guard FileManager.default.fileExists(atPath: url.path) else { return .missing }
-        guard let data = try? Data(contentsOf: url) else { return .unreadable }
-        guard let contents = try? JSONDecoder().decode(Contents.self, from: data) else { return .damaged }
 
-        return .contents(contents)
+        let data: Data
+
+        do {
+            data = try Data(contentsOf: url)
+        } catch {
+            Log.library.error("Could not read the library file: \(error.logCode, privacy: .public)")
+            return .unreadable
+        }
+
+        do {
+            return .contents(try JSONDecoder().decode(Contents.self, from: data))
+        } catch {
+            Log.library.error("The library file is damaged: \(error.logCode, privacy: .public)")
+            return .damaged
+        }
     }
 
     func save(_ contents: Contents) throws {

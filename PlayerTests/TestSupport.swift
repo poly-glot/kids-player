@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Testing
+
 @testable import Player
 
 struct TimedOut: Error {}
@@ -41,6 +42,7 @@ final class WebSocketServer {
         options.autoReplyPing = answersPings
         let parameters = NWParameters.tcp
         parameters.defaultProtocolStack.applicationProtocols.insert(options, at: 0)
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: parameters)
         listener.newConnectionHandler = { [weak self] client in
             MainActor.assumeIsolated { self?.accept(client) }
@@ -145,8 +147,10 @@ nonisolated final class StubServer: @unchecked Sendable {
     private var requests: [String: [String]] = [:]
     private var held: [NWConnection] = []
 
-    init() throws {
-        listener = try NWListener(using: .tcp, on: .any)
+    init(port: NWEndpoint.Port = .any) throws {
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
+        listener = try NWListener(using: parameters)
     }
 
     func start() async throws -> ServerAddress {

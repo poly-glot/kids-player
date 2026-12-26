@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import Testing
+
 @testable import Player
 
 struct NetworkScannerTests {
@@ -124,7 +125,9 @@ private final class InfoServer {
 
     private init(body: String) throws {
         let response = "HTTP/1.1 200 OK\r\nContent-Length: \(body.utf8.count)\r\nConnection: close\r\n\r\n\(body)"
-        listener = try NWListener(using: .tcp)
+        let parameters = NWParameters.tcp
+        parameters.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
+        listener = try NWListener(using: parameters)
         listener.newConnectionHandler = { client in
             client.start(queue: .main)
             client.receive(minimumIncompleteLength: 1, maximumLength: 4096) { data, _, _, _ in
