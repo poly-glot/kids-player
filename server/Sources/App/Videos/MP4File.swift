@@ -1,4 +1,4 @@
-import Foundation
+import Vapor
 
 struct MP4File {
     enum Problem: Error {
@@ -91,5 +91,19 @@ struct MP4File {
 
     private static func integer(_ bytes: Data) -> UInt64 {
         bytes.reduce(0) { $0 << 8 | UInt64($1) }
+    }
+}
+
+extension MP4File {
+    static func checked(_ file: URL, on threads: NIOThreadPool) async throws -> MP4File {
+        do {
+            return try await threads.runIfActive { try MP4File(contentsOf: file) }
+        } catch Problem.incomplete {
+            throw Abort(.unprocessableEntity, reason: "That MP4 is incomplete or damaged.")
+        } catch Problem.noDuration {
+            throw Abort(.unprocessableEntity, reason: "That MP4 does not say how long it is. Export it again and retry.")
+        } catch {
+            throw Abort(.unsupportedMediaType, reason: "That file is not an MP4 video.")
+        }
     }
 }

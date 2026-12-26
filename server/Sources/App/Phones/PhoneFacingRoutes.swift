@@ -11,10 +11,11 @@ struct PhoneFacingRoutes: RouteCollection {
     let serverName: String
     let library: VideoLibrary
     let phones: PhoneRegistry
+    let sessions: PanelSessions
     let sockets: OpenSockets
 
     func boot(routes: any RoutesBuilder) throws {
-        let local = routes.grouped(LocalNamesOnly())
+        let local = routes.grouped(LocalNamesOnly(sessions: sessions))
 
         local.get("info") { _ in ServerInfo(app: "player-server", name: serverName) }
         local.get("videos") { _ in await library.all.map(PhoneVideo.init) }
@@ -28,7 +29,9 @@ struct PhoneFacingRoutes: RouteCollection {
             throw Abort(.notFound)
         }
 
-        return try await request.fileio.asyncStreamFile(at: file.path, mediaType: .init(type: "video", subType: "mp4"))
+        let mediaType: HTTPMediaType = file.pathExtension == "jpg" ? .jpeg : .init(type: "video", subType: "mp4")
+
+        return try await request.fileio.asyncStreamFile(at: file.path, mediaType: mediaType)
     }
 
     @Sendable private func connect(_ request: Request, _ socket: WebSocket) {

@@ -104,6 +104,13 @@
           <strong>Add MP4 videos</strong>
           <span>Choose files, or drop them here</span>
         </label>
+        <form class="uploads__youtube" data-part="youtube">
+          <label class="field" for="youtube-source">YouTube link or video ID
+            <input id="youtube-source" required autocomplete="off" placeholder="https://youtu.be/…">
+          </label>
+          <button class="button button--dark" type="submit">Import</button>
+          <p role="status" data-part="importing" hidden></p>
+        </form>
         <ul class="uploads__list" data-part="list"></ul>
       </div>
 

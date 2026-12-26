@@ -35,18 +35,23 @@ actor VideoLibrary {
     }
 
     func file(named filename: String) -> URL? {
-        videos.first { $0.filename == filename }.map(mediaURL)
+        guard videos.contains(where: { $0.filename == filename || $0.thumbnail == filename }) else { return nil }
+
+        return mediaDirectory.appendingPathComponent(filename)
     }
 
-    func add(_ upload: URL, title: String, duration: Double, size: Int64) throws -> Video {
-        let video = Video(id: Video.makeID(title: title), title: title, duration: duration, size: size)
-        let destination = mediaURL(for: video)
-        try FileManager.default.moveItem(at: upload, to: destination)
+    func add(_ upload: URL, thumbnail: URL? = nil, title: String, duration: Double, size: Int64) throws -> Video {
+        var video = Video(id: Video.makeID(title: title), title: title, duration: duration, size: size)
+        try FileManager.default.moveItem(at: upload, to: mediaURL(for: video))
+
+        if let thumbnail, (try? FileManager.default.moveItem(at: thumbnail, to: thumbnailURL(for: video))) != nil {
+            video.thumbnail = video.thumbnailFilename
+        }
 
         do {
             try replace(with: videos + [video])
         } catch {
-            try? FileManager.default.removeItem(at: destination)
+            removeFiles(of: video)
             throw error
         }
 
@@ -68,11 +73,20 @@ actor VideoLibrary {
         let removed = remaining.remove(at: index)
         try replace(with: remaining)
 
-        try? FileManager.default.removeItem(at: mediaURL(for: removed))
+        removeFiles(of: removed)
     }
 
     private func mediaURL(for video: Video) -> URL {
         mediaDirectory.appendingPathComponent(video.filename)
+    }
+
+    private func thumbnailURL(for video: Video) -> URL {
+        mediaDirectory.appendingPathComponent(video.thumbnailFilename)
+    }
+
+    private func removeFiles(of video: Video) {
+        try? FileManager.default.removeItem(at: mediaURL(for: video))
+        try? FileManager.default.removeItem(at: thumbnailURL(for: video))
     }
 
     private func index(of id: String) throws -> Int {

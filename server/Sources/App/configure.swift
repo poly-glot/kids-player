@@ -11,6 +11,8 @@ public func configure(_ app: Application, settings: Settings) async throws {
     let library = try VideoLibrary(directory: settings.dataDirectory, publish: panels.send)
     let sockets = OpenSockets()
     let phones = PhoneRegistry(replyTimeout: settings.phoneReplyTimeout, publish: panels.send)
+    let imports = settings.youTubeImport(on: app.threadPool)
+    let sessions = PanelSessions(usesSecureCookies: settings.usesSecureCookies)
 
     app.middleware = Middlewares()
     app.middleware.use(SecurityHeaders())
@@ -18,7 +20,12 @@ public func configure(_ app: Application, settings: Settings) async throws {
     app.middleware.use(FileMiddleware(publicDirectory: app.directory.publicDirectory, defaultFile: "index.html"))
 
     app.lifecycle.use(sockets)
-    app.lifecycle.use(PhonePolling(phones: phones, panels: panels, interval: settings.phonePollInterval))
+    app.lifecycle.use(Repeating(every: settings.phonePollInterval) {
+        if panels.hasViewers { await phones.requestStates() }
+    })
+    app.lifecycle.use(Repeating(every: settings.importCollectInterval) {
+        await imports.collect(into: library, publish: panels.send)
+    })
 
     app.get("health") { _ in HTTPStatus.ok }
 
@@ -26,12 +33,14 @@ public func configure(_ app: Application, settings: Settings) async throws {
         serverName: settings.serverName,
         library: library,
         phones: phones,
+        sessions: sessions,
         sockets: sockets
     ))
     try app.register(collection: PanelRoutes(
         settings: settings,
-        sessions: PanelSessions(usesSecureCookies: settings.usesSecureCookies),
+        sessions: sessions,
         library: library,
+        imports: imports,
         phones: phones,
         panels: panels,
         sockets: sockets

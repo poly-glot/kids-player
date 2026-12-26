@@ -10,6 +10,7 @@ import { createCommands } from './features/phones/commands.js';
 import { createPhones } from './features/phones/phones.js';
 import { createSignIn } from './features/sign-in/sign-in.js';
 import { createUploads } from './features/uploads/uploads.js';
+import { createYouTubeImport } from './features/uploads/youtube.js';
 
 const store = createStore(initialState);
 const panel = document.getElementById('panel');
@@ -23,6 +24,7 @@ const downloadText = ({ reason, status }) => (status === 'ok' ? 'The phone has f
 
 const eventHandlers = {
     downloadFinished: ({ result }) => toast(downloadText(result)),
+    importFinished: (event) => youtube.finished(event),
     phones: ({ phones }) => store.set({ phones, statesReceivedAt: performance.now() }),
     videos: ({ videos }) => store.set({ videos }),
 };
@@ -75,6 +77,7 @@ const runCommand = createCommands({ onError, store, toast });
 createNowPlaying({ runCommand, store });
 createLibrary({ onError, runCommand, store });
 createUploads({ onError, toast });
+const youtube = createYouTubeImport({ onError, toast });
 
 const boot = async () => {
     try {

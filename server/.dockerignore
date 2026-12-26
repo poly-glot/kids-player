@@ -2,3 +2,4 @@
 .swiftpm
 data
 node_modules
+.env

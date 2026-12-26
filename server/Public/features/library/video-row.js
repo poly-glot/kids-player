@@ -20,8 +20,12 @@ export const createVideoRow = (video, actions) => {
     const thumbnail = element.querySelector('video');
     let current = video;
 
-    thumbnail.dataset.source = `/media/${encodeURIComponent(video.id)}.mp4#t=1`;
-    thumbnailLoader.observe(thumbnail);
+    if (video.thumbnail) {
+        thumbnail.poster = `/media/${encodeURIComponent(video.thumbnail)}`;
+    } else {
+        thumbnail.dataset.source = `/media/${encodeURIComponent(video.id)}.mp4#t=1`;
+        thumbnailLoader.observe(thumbnail);
+    }
 
     element.addEventListener('click', ({ target }) => {
         const action = target.closest('[data-action]')?.dataset.action;

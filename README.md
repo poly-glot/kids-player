@@ -31,16 +31,39 @@ Without `PANEL_PASSWORD` the panel only opens on the computer the server runs on
 | `MAX_UPLOAD_MB` | 4096 | Largest video accepted |
 | `SECURE_COOKIES` | false | Set to `true` when the panel is served over HTTPS |
 
-With Docker, a password is required because the panel cannot tell which computer you are on:
+With Docker, a password is required because the panel cannot tell which computer you are on. Keep it in a file instead of typing it into the command:
 
 ```sh
 cd server
+printf 'PANEL_PASSWORD=%s\n' 'choose-one' > .env
 docker build -t player-server .
 docker run -d --name player --restart unless-stopped -p 9330:9330 \
-  -v player-data:/data -e PANEL_PASSWORD='choose-one' -e SERVER_NAME='Studio Mac' player-server
+  -v player-data:/data --env-file .env -e SERVER_NAME='Studio Mac' player-server
 ```
 
 In Docker the panel shows the container's address. Enter your computer's own address in the app instead.
+
+### Running on Cloud Run
+
+The `player` service, the `player-import` job, their data bucket and the password secret are defined in the `firebase-cloud` repository (`terraform/apps/player.tf`). The password lives in Secret Manager as `player-panel-password` and never appears in Terraform or in this repository. Create the secret and give it a value before the service is first applied:
+
+```sh
+terraform apply -target=module.apps.google_secret_manager_secret.player_panel_password
+printf '%s' 'choose-one' | gcloud secrets versions add player-panel-password --data-file=-
+terraform apply
+```
+
+Copy the `player_wif_provider` and `player_gcp_sa_email` outputs into this repository's `WIF_PROVIDER` and `GCP_SA_EMAIL` secrets. Every push to `main` that touches `server/` then builds the image and deploys it to the service and the job (`.github/workflows/deploy-server.yml`).
+
+Each YouTube import runs as its own execution of the `player-import` job, so it keeps going when the panel is closed or the service scales to zero. The job runs `PlayerServer import <video id>`, downloads to its own scratch space and leaves the finished video in `imports/` in the bucket. The service looks there every few seconds, and when it starts, and moves what it finds into the library. Without `IMPORT_JOB` set, as in Docker on your own computer, the server does the download itself.
+
+On Cloud Run the control panel and YouTube import work once you sign in. The iPhone app cannot use it yet: the app only connects to addresses on your own network, and the phone routes refuse any other host name unless the request comes from a signed-in panel. Uploads from the panel are limited to 32 MB there, so use YouTube import for anything larger. Signing in again is needed after the service has been idle, because sessions are kept in memory.
+
+### Importing from YouTube
+
+In the panel, paste a YouTube link or an 11-character video ID under **Videos** and choose **Import**. Watch, share (`youtu.be`), embed, Shorts, live and YouTube Kids links all work, and so does a pasted `<iframe>` embed snippet. The server downloads the video as an H.264 MP4 of up to 1080p, keeps YouTube's thumbnail for the panel, and adds it to the list when it is ready. `MAX_UPLOAD_MB` applies here too.
+
+The Docker image includes `ffmpeg` and a pinned `yt-dlp` (`YT_DLP_VERSION` in `server/Dockerfile`; raise it when YouTube downloads start failing). Without Docker, install both on the computer that runs the server. Only import videos you have the right to keep a copy of.
 
 Things to know:
 

@@ -13,7 +13,7 @@ struct VideoUpload {
         defer { try? FileManager.default.removeItem(at: file) }
 
         let size = try await save(request, to: file)
-        let details = try await inspect(file, on: request.application.threadPool)
+        let details = try await MP4File.checked(file, on: request.application.threadPool)
 
         return try await library.add(file, title: title, duration: details.duration, size: size)
     }
@@ -46,17 +46,5 @@ struct VideoUpload {
         }
 
         return size
-    }
-
-    private func inspect(_ file: URL, on threads: NIOThreadPool) async throws -> MP4File {
-        do {
-            return try await threads.runIfActive { try MP4File(contentsOf: file) }
-        } catch MP4File.Problem.incomplete {
-            throw Abort(.unprocessableEntity, reason: "That MP4 is incomplete or damaged.")
-        } catch MP4File.Problem.noDuration {
-            throw Abort(.unprocessableEntity, reason: "That MP4 does not say how long it is. Export it again and retry.")
-        } catch {
-            throw Abort(.unsupportedMediaType, reason: "That file is not an MP4 video.")
-        }
     }
 }
