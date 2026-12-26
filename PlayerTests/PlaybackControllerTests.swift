@@ -45,7 +45,7 @@ struct PlaybackControllerTests {
         try FileManager.default.createDirectory(at: videosDirectory, withIntermediateDirectories: true)
 
         var videos: [Video] = []
-        for (id, seconds) in [("clip", 2), ("other", 1)] {
+        for (id, seconds) in [("clip", 2), ("other", 1), ("third", 1)] {
             let placeholder = Video(id: id, title: id, duration: 9, size: 0, url: "/\(id).mp4")
             let url = videosDirectory.appending(path: placeholder.localFilename)
             try await Self.writeClip(to: url, seconds: seconds)
@@ -55,7 +55,7 @@ struct PlaybackControllerTests {
         }
 
         let profiles = [
-            Profile(id: "kids", name: "Kids", videoIDs: ["clip", "other"]),
+            Profile(id: "kids", name: "Kids", videoIDs: ["clip", "other", "third"]),
             Profile(id: "me", name: "Me", videoIDs: ["other"]),
         ]
         let manifest = Manifest(videos: videos, profiles: profiles, activeProfileID: "kids")
@@ -63,7 +63,7 @@ struct PlaybackControllerTests {
 
         library = LibraryStore(directory: directory)
         playback = PlaybackController(library: library)
-        try #require(library.playable.count == 2)
+        try #require(library.playable.count == 3)
         video = videos[0]
         other = videos[1]
     }
@@ -133,7 +133,7 @@ struct PlaybackControllerTests {
     @Test func nextAndPreviousLoadNeighboursAndPlay() {
         playback.load(video, autoplay: false)
         #expect(playback.nextVideo == other)
-        #expect(playback.previousVideo == other)
+        #expect(playback.previousVideo?.id == "third")
 
         playback.next()
         #expect(playback.currentVideo == other)
@@ -141,6 +141,9 @@ struct PlaybackControllerTests {
 
         playback.previous()
         #expect(playback.currentVideo == video)
+
+        playback.previous()
+        #expect(playback.currentVideo?.id == "third")
     }
 
     @Test func endOfVideoFollowsRepeatMode() async throws {
