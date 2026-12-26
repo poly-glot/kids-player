@@ -16,9 +16,13 @@ const panel = document.getElementById('panel');
 const signIn = createSignIn({ onSignedIn: () => start() });
 let disconnect = null;
 
+const bootRetryDelay = 3000;
+const unreachable = document.getElementById('unreachable');
+
+const downloadText = ({ reason, status }) => (status === 'ok' ? 'The phone has finished downloading.' : phoneFailure(reason));
+
 const eventHandlers = {
-    downloadFinished: ({ result }) =>
-        toast(result.status === 'ok' ? 'The phone has finished downloading.' : phoneFailure(result.reason)),
+    downloadFinished: ({ result }) => toast(downloadText(result)),
     phones: ({ phones }) => store.set({ phones, statesReceivedAt: performance.now() }),
     videos: ({ videos }) => store.set({ videos }),
 };
@@ -27,6 +31,7 @@ const stop = (session) => {
     disconnect?.();
     disconnect = null;
     panel.hidden = true;
+    store.set({ phones: [] });
     signIn.show(session);
 };
 
@@ -43,13 +48,15 @@ const onError = (error) => {
     toast(error.message);
 };
 
-const phones = createPhones({ onSignOut: () => api.signOut().then(checkSession).catch(onError), store });
+const signOut = () => api.signOut().then(checkSession).catch(onError);
+const phones = createPhones({ onSignOut: signOut, store });
 
 const start = async () => {
     const session = await checkSession();
     if (!session.isSignedIn || disconnect) return;
 
-    store.set({ server: await api.server() });
+    const server = await api.server();
+    store.set({ server });
     signIn.hide();
     panel.hidden = false;
     phones.showSignOut(session.usesPassword);
@@ -68,4 +75,17 @@ const runCommand = createCommands({ onError, store, toast });
 createNowPlaying({ runCommand, store });
 createLibrary({ onError, runCommand, store });
 createUploads({ onError, toast });
-start().catch(onError);
+
+const boot = async () => {
+    try {
+        await start();
+        unreachable.hidden = true;
+    } catch (error) {
+        if (error.status !== 0) return onError(error);
+
+        unreachable.hidden = false;
+        setTimeout(boot, bootRetryDelay);
+    }
+};
+
+boot();
