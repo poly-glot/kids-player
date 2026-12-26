@@ -133,7 +133,7 @@ struct ServerTests {
         let index = folder.appendingPathComponent("videos.json")
         try Data("broken".utf8).write(to: index)
 
-        #expect(throws: (any Error).self) { try VideoLibrary(directory: folder) }
+        #expect(throws: (any Error).self) { try VideoLibrary(directory: folder) { _ in } }
         #expect(try Data(contentsOf: index) == Data("broken".utf8))
     }
 
@@ -271,6 +271,36 @@ struct ServerTests {
             let boxes = Data([0, 0, 0, 8] + Array("free".utf8))
             let file = SampleMP4.make() + Data((0..<100_001).flatMap { _ in boxes })
             try await expect(.unprocessableEntity, from: upload(app, title: "Tiny", file))
+        }
+    }
+
+    @Test func panelShowsThePortTheServerListensOn() async throws {
+        try await withServer { app in
+            let port = try #require(app.http.server.shared.localAddress?.port)
+            let details = try await call(app, .GET, "/api/server", headers: local)
+
+            #expect(String(buffer: details.body ?? ByteBuffer()).contains("\"port\":\(port)"))
+        }
+    }
+
+    @Test func phoneRoutesRefuseOutsideNames() async throws {
+        try await withServer { app in
+            expect(.misdirectedRequest, from: try await call(app, .GET, "/videos", headers: ["Host": "attacker.example"]))
+            expect(.ok, from: try await call(app, .GET, "/videos", headers: ["Host": "Studio-Mac.local:9330"]))
+            expect(.ok, from: try await call(app, .GET, "/videos", headers: ["Host": "192.168.1.20:9330"]))
+        }
+    }
+
+    @Test func deviceNamesAreCutToFit() async throws {
+        try await withServer { app in
+            let phone = try await TestSocket.open(app, path: "/remote")
+            let name = String(repeating: "n", count: 500)
+            phone.send(#"{"type":"hello","device":"\#(name)","state":{\#(FakePhone.state)}}"#)
+
+            try await eventually {
+                let phones = String(buffer: try await call(app, .GET, "/api/phones", headers: local).body ?? ByteBuffer())
+                return phones.contains(String(repeating: "n", count: 60)) && !phones.contains(String(repeating: "n", count: 61))
+            }
         }
     }
 

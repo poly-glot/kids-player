@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clock, fileSize, titleFromFilename } from '../../Public/core/format.js';
-import { estimatedPosition, phoneAddress, selectedPhone, videosMissingFrom } from '../../Public/core/state.js';
+import { estimatedPosition, phoneAddress, selectedPhone, videosMatching, videosMissingFrom } from '../../Public/core/state.js';
 import { createStore } from '../../Public/core/store.js';
 import { createUploadQueue } from '../../Public/features/uploads/upload-queue.js';
 
@@ -39,6 +39,12 @@ test('selectedPhone falls back to the first connected phone', () => {
     assert.equal(selectedPhone({ phones, selectedPhoneId: 'b' }).id, 'b');
     assert.equal(selectedPhone({ phones, selectedPhoneId: 'gone' }).id, 'a');
     assert.equal(selectedPhone({ phones: [], selectedPhoneId: 'a' }), null);
+});
+
+test('videosMatching ignores case and surrounding spaces', () => {
+    const videos = [{ title: 'Reef at noon' }, { title: 'Night train' }];
+    assert.deepEqual(videosMatching(videos, ' REEF ').map(({ title }) => title), ['Reef at noon']);
+    assert.equal(videosMatching(videos, '  '), videos);
 });
 
 test('videosMissingFrom lists what the phone lacks', () => {

@@ -257,6 +257,18 @@ struct LibraryStoreTests {
         #expect(store.activeProfile.videoIDs == ["b", "lost", "a"])
     }
 
+    @Test func unreadableFileIsLeftAloneAndReported() throws {
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let manifest = directory.appending(path: "library.json")
+        try FileManager.default.createDirectory(at: manifest, withIntermediateDirectories: true)
+
+        let store = LibraryStore(directory: directory)
+        _ = store.addProfile(named: "New")
+
+        #expect(store.hasSaveFailed)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: directory.path).contains("library.json"))
+    }
+
     @Test func corruptFileIsPreserved() throws {
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

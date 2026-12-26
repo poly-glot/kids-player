@@ -16,7 +16,10 @@ actor SignInLimiter {
     func check(_ attempt: String, against password: String, from address: String) throws {
         forgetOldFailures()
 
-        guard failures[address, default: Failures(count: 0, lastAt: .now)].count < Self.allowedFailures else {
+        let failed = failures[address]?.count ?? 0
+        let canTrack = failures.count < Self.maximumTrackedAddresses || failed > 0
+
+        guard canTrack, failed < Self.allowedFailures else {
             throw Abort(.tooManyRequests, reason: "Too many wrong passwords. Wait a minute, then try again.")
         }
         guard SHA256.hash(data: Data(attempt.utf8)) == SHA256.hash(data: Data(password.utf8)) else {
@@ -28,8 +31,6 @@ actor SignInLimiter {
     }
 
     private func recordFailure(from address: String) {
-        guard failures.count < Self.maximumTrackedAddresses || failures[address] != nil else { return }
-
         failures[address] = Failures(count: (failures[address]?.count ?? 0) + 1, lastAt: .now)
     }
 

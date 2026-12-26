@@ -6,6 +6,7 @@ const phoneFailures = {
     no_reply: 'The phone did not answer. Check that Player is open.',
     no_video: 'Nothing is loaded on the phone. Pick a video first.',
     not_in_profile: 'That video is not in this profile’s playlist. Add it in Profiles on the phone.',
+    playback_failed: 'The phone could not play that video. The file may be damaged.',
     superseded: 'Something newer was chosen, so that video did not play.',
     sync_failed: 'The sync did not finish. Try again to fetch the rest.',
     unknown_profile: 'That profile is no longer on the phone.',

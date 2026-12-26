@@ -7,6 +7,14 @@ final class RemoteConnection {
         case offline
         case connecting
         case connected
+
+        var title: String {
+            switch self {
+            case .offline: "Offline"
+            case .connecting: "Connecting"
+            case .connected: "Connected"
+            }
+        }
     }
 
     private enum DefaultsKey {
@@ -20,6 +28,7 @@ final class RemoteConnection {
 
     private(set) var status: Status = .offline
     private(set) var server: ServerAddress?
+    private(set) var hasFailed = false
 
     @ObservationIgnored var onCommand: ((RemoteCommand) -> Void)?
     @ObservationIgnored var makeHello: (() -> RemoteReply?)?
@@ -105,11 +114,13 @@ final class RemoteConnection {
         openSocket?.cancel(with: .goingAway, reason: nil)
         openSocket = nil
         status = .offline
+        hasFailed = false
     }
 
     private func didOpen(_ socket: URLSessionWebSocketTask) {
         openSocket = socket
         status = .connected
+        hasFailed = false
 
         guard let hello = makeHello?() else { return }
 
@@ -119,6 +130,7 @@ final class RemoteConnection {
     private func didLoseSocket() {
         openSocket = nil
         status = .connecting
+        hasFailed = true
     }
 
     private func receive(_ text: String) {

@@ -2,17 +2,16 @@ import Vapor
 
 actor VideoLibrary {
     private var videos: [Video]
-    private var revision = 0
 
     private let indexURL: URL
     private let mediaDirectory: URL
     private let uploadsDirectory: URL
+    private let publish: @Sendable (PanelEvent) -> Void
 
     var all: [Video] { videos }
 
-    var snapshot: Snapshot<Video> { Snapshot(revision: revision, items: videos) }
-
-    init(directory: URL) throws {
+    init(directory: URL, publish: @escaping @Sendable (PanelEvent) -> Void) throws {
+        self.publish = publish
         indexURL = directory.appendingPathComponent("videos.json")
         mediaDirectory = directory.appendingPathComponent("media", isDirectory: true)
         uploadsDirectory = directory.appendingPathComponent("uploads", isDirectory: true)
@@ -28,6 +27,7 @@ actor VideoLibrary {
         }
 
         videos = try JSONDecoder().decode([Video].self, from: Data(contentsOf: indexURL))
+        publish(.videos(videos))
     }
 
     nonisolated func makeUploadURL() -> URL {
@@ -84,6 +84,6 @@ actor VideoLibrary {
     private func replace(with changed: [Video]) throws {
         try JSONEncoder().encode(changed).write(to: indexURL, options: .atomic)
         videos = changed
-        revision += 1
+        publish(.videos(videos))
     }
 }

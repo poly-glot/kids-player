@@ -24,6 +24,13 @@ export const estimatedPosition = ({ duration, playing, position }, receivedAt, n
     return Math.min(position + (now - receivedAt) / 1000, duration);
 };
 
+export const videosMatching = (videos, query) => {
+    const wanted = query.trim().toLocaleLowerCase();
+    if (!wanted) return videos;
+
+    return videos.filter(({ title }) => title.toLocaleLowerCase().includes(wanted));
+};
+
 export const videosMissingFrom = (phone, videos) => {
     const downloaded = new Set(phone.state.downloaded);
 

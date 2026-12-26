@@ -17,6 +17,7 @@
 </head>
 <body>
 <noscript><p class="page-message">The control panel needs JavaScript.</p></noscript>
+<p class="page-message" id="unreachable" role="status" hidden>The server cannot be reached. Trying again every few seconds.</p>
 
 <main class="sign-in" id="sign-in" hidden>
   <form class="sign-in__form">
@@ -112,7 +113,7 @@
   </main>
 </div>
 
-<div class="toasts" id="toasts" role="status" aria-live="polite"></div>
+<div class="toasts" id="toasts" role="log"></div>
 
 <dialog class="dialog" id="rename" aria-labelledby="rename-heading">
   <form method="dialog">

@@ -57,6 +57,11 @@ struct PlayerView: View {
         .ignoresSafeArea(.keyboard)
         .background(.black)
         .accessibilityAction(.magicTap) { app.playback.toggle() }
+        .onChange(of: app.playback.failureMessage) { _, message in
+            guard let message else { return }
+
+            AccessibilityNotification.Announcement(message).post()
+        }
         .defersSystemGestures(on: .bottom)
         .persistentSystemOverlays(visibility.isVisible || isShelfOpen ? .automatic : .hidden)
         .sheet(item: $sheet, onDismiss: wake) { sheet in
@@ -111,7 +116,7 @@ struct PlayerView: View {
 
         return ShelfView(
             layout: layout,
-            isOpen: isShelfOpen,
+            isOpen: $isShelfOpen,
             isShowing: offset < layout.shelfHeight,
             drag: shelfDrag(layout),
             close: { setShelf(open: false) },

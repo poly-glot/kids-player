@@ -1,15 +1,8 @@
 import { uploadVideo } from '../../core/api.js';
-import { clone, part, setText } from '../../core/dom.js';
+import { part } from '../../core/dom.js';
 import { titleFromFilename } from '../../core/format.js';
 import { createUploadQueue } from './upload-queue.js';
-
-const statusText = ({ error, progress, status }) => {
-    if (status === 'waiting') return 'Waiting';
-    if (status === 'failed') return error;
-    if (progress >= 1) return 'Checking the video';
-
-    return `${Math.floor(progress * 100)}% uploaded`;
-};
+import { createUploadRow } from './upload-row.js';
 
 const isMP4 = ({ name, type }) => type === 'video/mp4' || name.toLowerCase().endsWith('.mp4');
 
@@ -20,20 +13,20 @@ export const createUploads = ({ onError, toast }) => {
     const input = root.querySelector('input');
     const rows = new Map();
 
-    const createRow = ({ id, title }) => {
-        const row = clone('upload-row');
-        setText(part(row, 'title'), title);
-        row.querySelector('[data-action="retry"]').addEventListener('click', () => queue.retry(id));
-        row.querySelector('[data-action="remove"]').addEventListener('click', () => queue.remove(id));
-        part(row, 'progress').setAttribute('aria-label', `Uploading ${title}`);
-        list.append(row);
-        rows.set(id, row);
+    const addRow = (item) => {
+        const row = createUploadRow(item, { onRemove: queue.remove, onRetry: queue.retry });
+        list.append(row.element);
+        rows.set(item.id, row);
 
         return row;
     };
 
     const removeRow = (id) => {
-        rows.get(id)?.remove();
+        const row = rows.get(id);
+        if (!row) return;
+
+        if (row.element.contains(document.activeElement)) input.focus();
+        row.element.remove();
         rows.delete(id);
     };
 
@@ -45,19 +38,10 @@ export const createUploads = ({ onError, toast }) => {
             return toast(`“${item.title}” is on the server.`);
         }
 
-        const row = rows.get(item.id) ?? createRow(item);
-        const hasFailed = item.status === 'failed';
-        row.dataset.status = item.status;
-        setText(part(row, 'status'), statusText(item));
-        part(row, 'progress').value = item.progress;
-        part(row, 'progress').hidden = hasFailed;
-        row.querySelector('[data-action="retry"]').hidden = !hasFailed;
-        setText(row.querySelector('[data-action="remove"]'), hasFailed ? 'Remove' : 'Cancel');
-        row.querySelectorAll('button').forEach((button) => {
-            button.setAttribute('aria-label', `${button.textContent} ${item.title}`);
-        });
+        const row = rows.get(item.id) ?? addRow(item);
+        row.update(item);
 
-        if (hasFailed) toast(`“${item.title}” was not added. ${item.error}`);
+        if (item.status === 'failed') toast(`“${item.title}” was not added. ${item.error}`);
     };
 
     const queue = createUploadQueue({

@@ -27,6 +27,8 @@ struct PanelRoutes: RouteCollection {
     let panels: PanelHub
     let sockets: OpenSockets
 
+    private static let maximumMessageBytes = 1024
+
     private let limiter = SignInLimiter()
 
     private var access: PanelAccess { PanelAccess(password: settings.password, sessions: sessions) }
@@ -46,7 +48,7 @@ struct PanelRoutes: RouteCollection {
         panel.delete("videos", ":id", use: delete)
         panel.get("phones") { _ in await phones.summaries }
         panel.post("phones", ":id", "commands", use: runCommand)
-        panel.webSocket("events", onUpgrade: watch)
+        panel.boundedSocket("events", maximumMessageBytes: Self.maximumMessageBytes, onUpgrade: watch)
     }
 
     @Sendable private func sessionStatus(_ request: Request) async -> SessionStatus {
@@ -75,14 +77,15 @@ struct PanelRoutes: RouteCollection {
     }
 
     @Sendable private func serverDetails(_ request: Request) async -> ServerDetails {
-        ServerDetails(name: settings.serverName, port: settings.port, addresses: LocalAddresses.current())
+        let port = request.application.http.server.shared.localAddress?.port ?? settings.port
+
+        return ServerDetails(name: settings.serverName, port: port, addresses: LocalAddresses.current())
     }
 
     @Sendable private func upload(_ request: Request) async throws -> Response {
         let title = try Video.validTitle(request.query["title"])
         let video = try await VideoUpload(library: library, maximumBytes: settings.maximumUploadBytes)
             .receive(request, title: title)
-        await panels.send(.videos(library.snapshot))
 
         return try await video.encodeResponse(status: .created, for: request)
     }
@@ -90,14 +93,12 @@ struct PanelRoutes: RouteCollection {
     @Sendable private func rename(_ request: Request) async throws -> Video {
         let title = try Video.validTitle(request.content.decode(TitleChange.self).title)
         let video = try await library.rename(request.parameters.require("id"), to: title)
-        await panels.send(.videos(library.snapshot))
 
         return video
     }
 
     @Sendable private func delete(_ request: Request) async throws -> HTTPStatus {
         try await library.delete(request.parameters.require("id"))
-        await panels.send(.videos(library.snapshot))
 
         return .noContent
     }
@@ -114,14 +115,13 @@ struct PanelRoutes: RouteCollection {
     @Sendable private func watch(_ request: Request, _ socket: WebSocket) {
         let id = UUID()
         sockets.add(socket, id: id, owner: sessions.token(in: request))
+        guard access.isAllowed(request) else { return socket.close(code: .policyViolation, promise: nil) }
 
         Task {
-            await panels.join(id, socket: socket)
-            await panels.send(.videos(library.snapshot), to: id)
-            await panels.send(.phones(phones.snapshot), to: id)
+            panels.join(id, socket: socket)
 
             try? await socket.onClose.get()
-            await panels.leave(id)
+            panels.leave(id)
         }
     }
 }

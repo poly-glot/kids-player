@@ -1,15 +1,9 @@
 import { api } from '../../core/api.js';
 import { askInDialog, part, setText } from '../../core/dom.js';
-import { selectedPhone } from '../../core/state.js';
+import { selectedPhone, videosMatching } from '../../core/state.js';
 import { createVideoRow } from './video-row.js';
 
 const emptyText = (query) => (query ? `No videos match “${query}”.` : 'No videos yet. Add your first MP4 above.');
-
-export const matching = (videos, query) => {
-    const wanted = query.trim().toLocaleLowerCase();
-
-    return wanted ? videos.filter(({ title }) => title.toLocaleLowerCase().includes(wanted)) : videos;
-};
 
 export const createLibrary = ({ onError, runCommand, store }) => {
     const root = document.getElementById('library');
@@ -53,20 +47,21 @@ export const createLibrary = ({ onError, runCommand, store }) => {
     };
 
     const render = ({ currentId, downloaded, hasPhone, videos }) => {
-        const visible = matching(videos, search.value);
+        const visible = new Set(videosMatching(videos, search.value).map(({ id }) => id));
         const onPhone = new Set(downloaded);
-        removeMissingRows(visible);
+        removeMissingRows(videos);
 
-        visible.forEach((video, index) => {
+        videos.forEach((video, index) => {
             const row = rows.get(video.id) ?? createVideoRow(video, actions);
             rows.set(video.id, row);
             row.update(video, { hasPhone, isCurrent: video.id === currentId, isOnPhone: onPhone.has(video.id) });
+            row.element.hidden = !visible.has(video.id);
 
             if (list.children[index] !== row.element) list.insertBefore(row.element, list.children[index] ?? null);
         });
 
         const empty = part(root, 'empty');
-        empty.hidden = visible.length > 0;
+        empty.hidden = visible.size > 0;
         setText(empty, emptyText(search.value.trim()));
     };
 

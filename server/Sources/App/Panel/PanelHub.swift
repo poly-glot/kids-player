@@ -1,13 +1,9 @@
+import NIOConcurrencyHelpers
 import Vapor
 
-struct Snapshot<Item: Encodable & Sendable>: Sendable {
-    let revision: Int
-    let items: [Item]
-}
-
 enum PanelEvent: Encodable, Sendable {
-    case phones(Snapshot<PhoneSummary>)
-    case videos(Snapshot<Video>)
+    case phones([PhoneSummary])
+    case videos([Video])
     case downloadFinished(phoneID: UUID, result: CommandResult)
 
     private enum CodingKeys: String, CodingKey {
@@ -20,10 +16,10 @@ enum PanelEvent: Encodable, Sendable {
         switch self {
         case let .phones(phones):
             try fields.encode("phones", forKey: .type)
-            try fields.encode(phones.items, forKey: .phones)
+            try fields.encode(phones, forKey: .phones)
         case let .videos(videos):
             try fields.encode("videos", forKey: .type)
-            try fields.encode(videos.items, forKey: .videos)
+            try fields.encode(videos, forKey: .videos)
         case let .downloadFinished(phoneID, result):
             try fields.encode("downloadFinished", forKey: .type)
             try fields.encode(phoneID, forKey: .phoneId)
@@ -32,51 +28,47 @@ enum PanelEvent: Encodable, Sendable {
     }
 }
 
-actor PanelHub {
-    private var viewers: [UUID: WebSocket] = [:]
-    private var latestPhones = 0
-    private var latestVideos = 0
+final class PanelHub: Sendable {
+    private struct State {
+        var phones = PanelEvent.phones([])
+        var videos = PanelEvent.videos([])
+        var viewers: [UUID: WebSocket] = [:]
+    }
 
-    var hasViewers: Bool { !viewers.isEmpty }
+    private let state = NIOLockedValueBox(State())
+
+    var hasViewers: Bool { state.withLockedValue { !$0.viewers.isEmpty } }
 
     func join(_ id: UUID, socket: WebSocket) {
-        viewers[id] = socket
+        state.withLockedValue { state in
+            state.viewers[id] = socket
+            send(state.videos, to: [socket])
+            send(state.phones, to: [socket])
+        }
     }
 
     func leave(_ id: UUID) {
-        viewers[id] = nil
+        state.withLockedValue { $0.viewers[id] = nil }
     }
 
     func send(_ event: PanelEvent) {
-        guard isCurrent(event), let text = encode(event) else { return }
+        state.withLockedValue { state in
+            switch event {
+            case .phones: state.phones = event
+            case .videos: state.videos = event
+            case .downloadFinished: break
+            }
 
-        for socket in viewers.values {
+            send(event, to: state.viewers.values)
+        }
+    }
+
+    private func send(_ event: PanelEvent, to sockets: some Sequence<WebSocket>) {
+        guard let data = try? JSONEncoder().encode(event) else { return }
+
+        let text = String(decoding: data, as: UTF8.self)
+        for socket in sockets {
             socket.send(text, promise: nil)
         }
-    }
-
-    func send(_ event: PanelEvent, to id: UUID) {
-        guard isCurrent(event), let text = encode(event) else { return }
-
-        viewers[id]?.send(text, promise: nil)
-    }
-
-    private func isCurrent(_ event: PanelEvent) -> Bool {
-        switch event {
-        case let .phones(phones):
-            guard phones.revision >= latestPhones else { return false }
-            latestPhones = phones.revision
-        case let .videos(videos):
-            guard videos.revision >= latestVideos else { return false }
-            latestVideos = videos.revision
-        case .downloadFinished:
-            break
-        }
-
-        return true
-    }
-
-    private func encode(_ event: PanelEvent) -> String? {
-        (try? JSONEncoder().encode(event)).map { String(decoding: $0, as: UTF8.self) }
     }
 }

@@ -84,7 +84,7 @@ final class FakePhone: Sendable {
         let id: Int
     }
 
-    private static let state = """
+    static let state = """
     "profileId":"kids","profiles":[{"id":"kids","name":"Kids"}],"repeat":"next","position":1,"duration":9,"playing":true,"downloaded":[]
     """
 

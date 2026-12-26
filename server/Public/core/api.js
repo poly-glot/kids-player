@@ -1,4 +1,4 @@
-export class ApiError extends Error {
+class ApiError extends Error {
     constructor(message, status) {
         super(message);
         this.name = 'ApiError';
@@ -7,14 +7,6 @@ export class ApiError extends Error {
 }
 
 const unreachable = () => new ApiError('The server cannot be reached.', 0);
-
-const parse = (text) => {
-    try {
-        return JSON.parse(text);
-    } catch {
-        return null;
-    }
-};
 
 const failure = (status, body) => new ApiError(body?.reason ?? 'Something went wrong on the server.', status);
 
@@ -29,7 +21,7 @@ const request = async (method, path, body) => {
     const response = await fetch(`/api${path}`, options).catch(() => {
         throw unreachable();
     });
-    const content = parse(await response.text());
+    const content = await response.json().catch(() => null);
     if (!response.ok) throw failure(response.status, content);
 
     return content;
@@ -51,15 +43,14 @@ export const uploadVideo = (file, title, { onProgress, signal }) => new Promise(
     const upload = new XMLHttpRequest();
 
     upload.open('POST', `/api/videos?title=${segment(title)}`);
+    upload.responseType = 'json';
     upload.setRequestHeader('Content-Type', 'video/mp4');
     upload.upload.addEventListener('progress', ({ loaded, total }) => onProgress(total > 0 ? loaded / total : 0));
     upload.addEventListener('error', () => reject(unreachable()));
     upload.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')));
     upload.addEventListener('load', () => {
-        const content = parse(upload.responseText);
-
-        if (upload.status === 201) resolve(content);
-        else reject(failure(upload.status, content));
+        if (upload.status === 201) resolve(upload.response);
+        else reject(failure(upload.status, upload.response));
     });
     signal.addEventListener('abort', () => upload.abort(), { once: true });
     upload.send(file);

@@ -216,16 +216,16 @@ final class LibraryStore {
     private func restore() {
         guard FileManager.default.fileExists(atPath: manifestURL.path) else { return }
 
-        do {
-            let snapshot = try JSONDecoder().decode(Snapshot.self, from: Data(contentsOf: manifestURL))
-
-            videos = snapshot.videos
-            videosByID = Self.indexed(videos)
-            profiles = snapshot.profiles.isEmpty ? Profile.starters : snapshot.profiles
-            activeProfileID = snapshot.activeProfileID
-        } catch {
-            setManifestAside()
+        guard let data = try? Data(contentsOf: manifestURL) else {
+            canSave = false
+            hasSaveFailed = true
+            return
         }
+        guard let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else { return setManifestAside() }
+
+        videos = snapshot.videos
+        profiles = snapshot.profiles.isEmpty ? Profile.starters : snapshot.profiles
+        activeProfileID = snapshot.activeProfileID
     }
 
     private func setManifestAside() {
@@ -337,7 +337,13 @@ final class LibraryStore {
         }
     }
 
-    private func cancelDownloads(notFrom server: ServerAddress) {
+    func cancelTransfers(notFrom server: ServerAddress?) {
+        if let runningSync, runningSync.server != server { runningSync.task.cancel() }
+
+        cancelDownloads(notFrom: server)
+    }
+
+    private func cancelDownloads(notFrom server: ServerAddress?) {
         for download in downloads.values where download.server != server {
             download.task.cancel()
         }

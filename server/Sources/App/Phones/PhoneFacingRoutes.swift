@@ -14,14 +14,13 @@ struct PhoneFacingRoutes: RouteCollection {
     let sockets: OpenSockets
 
     func boot(routes: any RoutesBuilder) throws {
-        routes.get("info") { _ in ServerInfo(app: "player-server", name: serverName) }
-        routes.get("videos") { _ in await library.all.map(PhoneVideo.init) }
-        routes.get("media", ":file", use: media)
-        routes.grouped(SameOriginOnly()).webSocket(
-            "remote",
-            maxFrameSize: .init(integerLiteral: Self.maximumMessageBytes),
-            onUpgrade: connect
-        )
+        let local = routes.grouped(LocalNamesOnly())
+
+        local.get("info") { _ in ServerInfo(app: "player-server", name: serverName) }
+        local.get("videos") { _ in await library.all.map(PhoneVideo.init) }
+        local.get("media", ":file", use: media)
+        local.grouped(SameOriginOnly())
+            .boundedSocket("remote", maximumMessageBytes: Self.maximumMessageBytes, onUpgrade: connect)
     }
 
     @Sendable private func media(_ request: Request) async throws -> Response {
@@ -42,7 +41,8 @@ struct PhoneFacingRoutes: RouteCollection {
         socket.onClose.whenComplete { _ in continuation.finish() }
 
         Task {
-            await phones.connect(id, address: address) { socket.send($0, promise: nil) }
+            let isAccepted = await phones.connect(id, address: address) { socket.send($0, promise: nil) }
+            guard isAccepted else { return socket.close(code: .policyViolation, promise: nil) }
 
             for await text in messages {
                 await phones.receive(text, from: id)

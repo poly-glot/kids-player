@@ -7,6 +7,8 @@ const icons = { pause: 'M6 4h4v16H6zM14 4h4v16h-4z', play: 'M7 4l13 8-13 8z' };
 
 const syncLabel = (missing) => (missing === 0 ? 'Sync videos' : `Send ${count(missing, 'new video')} to phone`);
 
+const profileOptions = (profiles) => profiles.map(({ id, name }) => ({ label: name, value: id }));
+
 const titleOf = (videoId, videos) => {
     if (!videoId) return 'Nothing is playing';
 
@@ -19,7 +21,10 @@ const select = (state) => {
 
     const { downloaded, position, ...player } = phone.state;
 
-    return { missing: videosMissingFrom(phone, state.videos).length, player, title: titleOf(player.videoId, state.videos) };
+    const missing = videosMissingFrom(phone, state.videos).length;
+    const title = titleOf(player.videoId, state.videos);
+
+    return { missing, player, title };
 };
 
 export const createNowPlaying = ({ runCommand, store }) => {
@@ -46,7 +51,7 @@ export const createNowPlaying = ({ runCommand, store }) => {
         setText(part(root, 'title'), title);
         setText(part(root, 'screen-message'), player.videoId ? '' : 'Pick a video below to play it on the phone.');
         setText(part(root, 'sync'), syncLabel(missing));
-        setOptions(profile, player.profiles.map(({ id, name }) => ({ label: name, value: id })), player.profileId);
+        setOptions(profile, profileOptions(player.profiles), player.profileId);
         repeat.value = player.repeat;
         renderTransport(player);
         position.setDuration(player.duration, Boolean(player.videoId));

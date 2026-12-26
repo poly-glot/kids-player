@@ -56,6 +56,11 @@ struct RemoteMessagesTests {
         #expect(ServerAddress(host: "192.168.1.2", port: 70_000) == nil)
         #expect(ServerAddress(host: "192.168.1.2:9330", port: 9330) == nil)
         #expect(ServerAddress(host: "http://192.168.1.2", port: 9330) == nil)
+        #expect(ServerAddress(host: "my server", port: 9330) == nil)
+        #expect(ServerAddress(host: "192.168.1.2/", port: 9330) == nil)
+        #expect(ServerAddress(host: "fe80::1%en0", port: 9330) == nil)
+        #expect(ServerAddress(host: "nas.lan", port: 9330) == nil)
+        #expect(ServerAddress(host: "Studio-Mac.local", port: 9330) != nil)
         #expect(ServerAddress(host: "fe80::1", port: 9330)?.infoURL?.absoluteString == "http://[fe80::1]:9330/info")
         #expect(ServerAddress(host: "192.168.1.2", port: 9330)?.remoteURL?.absoluteString == "ws://192.168.1.2:9330/remote")
     }

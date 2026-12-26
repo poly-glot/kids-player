@@ -37,13 +37,19 @@ nonisolated struct ServerAddress: Codable, Hashable, Sendable {
 
     init?(host: String, port: Int) {
         let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, (1...65_535).contains(port) else { return nil }
-        guard !trimmed.contains(":") || IPv6Address(trimmed) != nil else { return nil }
+        guard Self.isAddress(trimmed), (1...65_535).contains(port) else { return nil }
 
         self.host = trimmed
         self.port = port
 
         guard makeURL(scheme: "http", path: "/") != nil else { return nil }
+    }
+
+    private static func isAddress(_ host: String) -> Bool {
+        if host.contains(":") { return !host.contains("%") && IPv6Address(host) != nil }
+        if IPv4Address(host) != nil { return true }
+
+        return host.wholeMatch(of: #/([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+local/#.ignoresCase()) != nil
     }
 
     var infoURL: URL? { makeURL(scheme: "http", path: "/info") }

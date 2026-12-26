@@ -16,7 +16,8 @@ export const createUploadQueue = ({ onChange, upload }) => {
         change(item.id, { controller, progress: 0, status: 'uploading' });
 
         try {
-            await upload(item, { onProgress: (progress) => change(item.id, { progress }), signal: controller.signal });
+            const onProgress = (progress) => change(item.id, { progress });
+            await upload(item, { onProgress, signal: controller.signal });
             change(item.id, { progress: 1, status: 'done' });
             items.delete(item.id);
         } catch ({ message, name }) {

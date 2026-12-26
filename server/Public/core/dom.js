@@ -10,7 +10,8 @@ export const setOptions = (select, options, value) => {
     const signature = JSON.stringify(options);
 
     if (select.dataset.signature !== signature) {
-        select.replaceChildren(...options.map(({ label, value: optionValue }) => new Option(label, optionValue)));
+        const elements = options.map(({ label, value: optionValue }) => new Option(label, optionValue));
+        select.replaceChildren(...elements);
         select.dataset.signature = signature;
     }
 

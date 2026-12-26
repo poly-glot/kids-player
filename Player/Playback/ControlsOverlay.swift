@@ -260,14 +260,6 @@ struct ControlsOverlay<ShelfDrag: Gesture>: View {
 }
 
 private extension RemoteConnection.Status {
-    var title: String {
-        switch self {
-        case .offline: "Offline"
-        case .connecting: "Connecting"
-        case .connected: "Connected"
-        }
-    }
-
     var symbol: String {
         switch self {
         case .offline: "wifi.slash"

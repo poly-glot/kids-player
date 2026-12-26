@@ -82,6 +82,7 @@ nonisolated enum RemoteFailure: String, Error, Encodable, Sendable {
     case noVideo = "no_video"
     case syncFailed = "sync_failed"
     case downloadFailed = "download_failed"
+    case playbackFailed = "playback_failed"
     case superseded
 }
 

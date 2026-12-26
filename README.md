@@ -135,7 +135,7 @@ Replies from the phone:
 {"type": "error", "id": 1, "reason": "unknown_video"}
 ```
 
-The phone sends `hello` when it connects. Errors use one of: `bad_request`, `unknown_video`, `not_in_profile`, `empty_playlist`, `unknown_profile`, `no_video`, `sync_failed`, `download_failed`, `superseded` (a newer choice replaced this one).
+The phone sends `hello` when it connects. Errors use one of: `bad_request`, `unknown_video`, `not_in_profile`, `empty_playlist`, `unknown_profile`, `no_video`, `sync_failed`, `download_failed`, `playback_failed`, `superseded` (a newer choice replaced this one).
 
 The server's `/info` and `/videos` routes and `/media/<file>.mp4` (with Range support) are how the app finds the server and gets its list and files.
 
@@ -145,5 +145,5 @@ The server's `/info` and `/videos` routes and `/media/<file>.mp4` (with Range su
 - The first time the app looks for the server on your network, iOS asks for local network permission. Allow it, or the app cannot find the server.
 - The phone and the server must be on the same network, and the server must not be blocked by a firewall on port 9330.
 - The test server is for development. It has no authentication and should not be exposed beyond your own network.
-- The server address must be on your local network: an IP address such as 192.168.1.20, or a `.local` name. Public addresses and names such as `nas.lan` are blocked by the app's network settings.
+- The server address must be an IP address such as 192.168.1.20, or a `.local` name. The app refuses other names, such as `nas.lan`.
 - Keep the app open while videos download. Locking the phone can stop a sync; sync again to fetch what is missing.
