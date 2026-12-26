@@ -1,5 +1,4 @@
 import Foundation
-import Network
 import Testing
 @testable import Player
 
@@ -46,11 +45,10 @@ struct RemoteConnectionTests {
         let connection = makeConnection(try makeDefaults())
 
         connection.connect(to: address)
-        try await eventually { connection.hasFailed }
-        #expect(connection.status == .connecting)
+        try await eventually { connection.status == .retrying }
 
         connection.disconnect()
-        #expect(!connection.hasFailed)
+        #expect(connection.status == .offline)
     }
 
     @Test func keepsRepliesInOrder() async throws {
@@ -220,105 +218,5 @@ struct RemoteConnectionTests {
         let delays = (0...6).map { RemoteTiming().retryDelay(afterFailures: $0) }
 
         #expect(delays == [1, 2, 4, 8, 15, 15, 15].map { Duration.seconds($0) })
-    }
-}
-
-struct TimedOut: Error {}
-
-func eventually(_ condition: () throws -> Bool) async throws {
-    let deadline = ContinuousClock.now + .seconds(5)
-
-    while try !condition() {
-        guard ContinuousClock.now < deadline else { throw TimedOut() }
-
-        try await Task.sleep(for: .milliseconds(10))
-    }
-}
-
-final class WebSocketServer {
-    private let listener: NWListener
-    private var clients: [NWConnection] = []
-    private(set) var acceptedCount = 0
-    private(set) var openCount = 0
-    private(set) var texts: [String] = []
-
-    var address: ServerAddress {
-        get throws { try #require(ServerAddress(host: "127.0.0.1", port: Int(listener.port?.rawValue ?? 0))) }
-    }
-
-    var replies: [[String: Any]] {
-        texts.compactMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-    }
-
-    static func start(answersPings: Bool = true) async throws -> WebSocketServer {
-        let server = try WebSocketServer(answersPings: answersPings)
-        try await eventually { server.listener.state == .ready }
-        return server
-    }
-
-    private init(answersPings: Bool) throws {
-        let options = NWProtocolWebSocket.Options()
-        options.autoReplyPing = answersPings
-        let parameters = NWParameters.tcp
-        parameters.defaultProtocolStack.applicationProtocols.insert(options, at: 0)
-        listener = try NWListener(using: parameters)
-        listener.newConnectionHandler = { [weak self] client in
-            MainActor.assumeIsolated { self?.accept(client) }
-        }
-        listener.start(queue: .main)
-    }
-
-    func send(_ text: String) {
-        send(Data(text.utf8), opcode: .text)
-    }
-
-    func send(_ data: Data) {
-        send(data, opcode: .binary)
-    }
-
-    func dropClients() {
-        clients.forEach { $0.forceCancel() }
-        clients = []
-    }
-
-    func stop() {
-        listener.cancel()
-        dropClients()
-    }
-
-    private func send(_ data: Data, opcode: NWProtocolWebSocket.Opcode) {
-        let context = NWConnection.ContentContext(
-            identifier: "message", metadata: [NWProtocolWebSocket.Metadata(opcode: opcode)]
-        )
-        clients.last?.send(content: data, contentContext: context, completion: .idempotent)
-    }
-
-    private func accept(_ client: NWConnection) {
-        acceptedCount += 1
-        openCount += 1
-        clients.append(client)
-        client.start(queue: .main)
-        receive(from: client)
-    }
-
-    private func receive(from client: NWConnection) {
-        client.receiveMessage { [weak self] data, context, _, error in
-            MainActor.assumeIsolated {
-                let metadata = context?.protocolMetadata(definition: NWProtocolWebSocket.definition)
-                let opcode = (metadata as? NWProtocolWebSocket.Metadata)?.opcode
-
-                guard error == nil, let opcode, opcode != .close else {
-                    self?.openCount -= 1
-                    client.cancel()
-                    return
-                }
-
-                if opcode == .text, let data {
-                    self?.texts.append(String(decoding: data, as: UTF8.self))
-                }
-
-                self?.receive(from: client)
-            }
-        }
     }
 }

@@ -27,6 +27,13 @@ nonisolated struct Profile: Codable, Identifiable, Hashable, Sendable {
     var repeatMode: RepeatMode = .next
 
     static let starters = [Profile(id: "kids", name: "Kids"), Profile(id: "me", name: "Me")]
+    static let longestName = 20
+
+    static func validName(_ name: String) -> String? {
+        let cleaned = String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(longestName))
+
+        return cleaned.isEmpty ? nil : cleaned
+    }
 }
 
 nonisolated struct ServerAddress: Codable, Hashable, Sendable {

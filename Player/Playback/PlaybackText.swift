@@ -1,6 +1,8 @@
 import Foundation
 
 enum PlaybackText {
+    static let failure = "This video could not be played."
+
     private static let longestSeconds = 359_999.0
 
     static func clock(_ seconds: Double) -> String {

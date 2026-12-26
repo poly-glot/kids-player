@@ -154,13 +154,13 @@ struct ShelfView<Drag: Gesture>: View {
     }
 
     private func report(_ notice: Notice) {
-        guard isOpen else { return AccessibilityNotification.Announcement(notice.title).post() }
+        guard isOpen else { return announce(notice.title) }
 
         self.notice = notice
     }
 
     private func download(_ video: Video, from server: ServerAddress) async {
-        AccessibilityNotification.Announcement("Downloading \(video.title)").post()
+        announce("Downloading \(video.title)")
 
         do {
             try await app.library.download(video.id, from: server)

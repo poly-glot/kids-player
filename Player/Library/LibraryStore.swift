@@ -1,6 +1,5 @@
-import AVFoundation
+import Foundation
 import Observation
-import SwiftUI
 
 @Observable
 final class LibraryStore {
@@ -10,27 +9,27 @@ final class LibraryStore {
     private(set) var profiles: [Profile] = Profile.starters
     private(set) var downloadProgress: [String: Double] = [:]
     private(set) var isSyncing = false
-    private(set) var hasSaveFailed = false
 
     private var videosByID: [String: Video] = [:]
     private var activeProfileID = Profile.starters[0].id
     private var downloadedIDs: Set<String> = []
+    private var saving = Saving.working
 
     @ObservationIgnored private var downloads: [String: Download] = [:]
     @ObservationIgnored private var runningSync: RunningSync?
-    @ObservationIgnored private var canSave = true
     @ObservationIgnored private let session = URLSession(configuration: .ephemeral)
-    @ObservationIgnored private let thumbnails = NSCache<NSString, UIImage>()
+    @ObservationIgnored var onPlayableChange: (() -> Void)?
+    @ObservationIgnored private var announcedPlayable: [String] = []
 
-    private let manifestURL: URL
+    private let file: LibraryFile
     private let videosDirectory: URL
 
     private static let simultaneousDownloads = 2
 
-    private struct Snapshot: Codable {
-        let videos: [Video]
-        let profiles: [Profile]
-        let activeProfileID: String
+    private enum Saving {
+        case working
+        case failed
+        case blocked
     }
 
     private struct RunningSync {
@@ -56,13 +55,16 @@ final class LibraryStore {
         playlist.filter { downloadedIDs.contains($0.id) }
     }
 
+    var hasSaveFailed: Bool { saving != .working }
+
     init(directory: URL) {
-        manifestURL = directory.appending(path: "library.json")
+        file = LibraryFile(url: directory.appending(path: "library.json"))
         videosDirectory = directory.appending(path: "Videos", directoryHint: .isDirectory)
 
         prepareVideosDirectory()
         restore()
         refreshDownloaded()
+        announcedPlayable = playable.map(\.id)
     }
 
     func video(_ id: String) -> Video? {
@@ -75,20 +77,6 @@ final class LibraryStore {
 
     func localURL(for video: Video) -> URL {
         videosDirectory.appending(path: video.localFilename)
-    }
-
-    func thumbnail(for video: Video) async -> UIImage? {
-        let key = "\(video.localFilename)-\(video.size)"
-        if let cached = thumbnails.object(forKey: key as NSString) { return cached }
-
-        let image = await Self.loadThumbnail(
-            from: localURL(for: video),
-            cachedAt: URL.cachesDirectory.appending(path: "Thumbnails/\(key).jpg")
-        )
-        guard let image else { return nil }
-
-        thumbnails.setObject(image, forKey: key as NSString)
-        return image
     }
 
     func sync(from server: ServerAddress) async throws {
@@ -132,6 +120,7 @@ final class LibraryStore {
         }
     }
 
+    @discardableResult
     func selectProfile(_ id: String) -> Bool {
         guard profiles.contains(where: { $0.id == id }) else { return false }
 
@@ -140,9 +129,10 @@ final class LibraryStore {
         return true
     }
 
-    func addProfile(named name: String) -> Profile {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        let profile = Profile(id: UUID().uuidString, name: trimmed.isEmpty ? "New profile" : trimmed)
+    func addProfile(named name: String) -> Profile? {
+        guard let name = Profile.validName(name) else { return nil }
+
+        let profile = Profile(id: UUID().uuidString, name: name)
 
         profiles.append(profile)
         save()
@@ -150,13 +140,13 @@ final class LibraryStore {
     }
 
     func renameProfile(_ id: String, to name: String) {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, let index = profiles.firstIndex(where: { $0.id == id }) else { return }
+        guard let name = Profile.validName(name), let index = profiles.firstIndex(where: { $0.id == id }) else { return }
 
-        profiles[index].name = trimmed
+        profiles[index].name = name
         save()
     }
 
+    @discardableResult
     func deleteProfile(_ id: String) -> Bool {
         guard profiles.count > 1, let index = profiles.firstIndex(where: { $0.id == id }) else { return false }
 
@@ -214,27 +204,25 @@ final class LibraryStore {
     }
 
     private func restore() {
-        guard FileManager.default.fileExists(atPath: manifestURL.path) else { return }
-
-        guard let data = try? Data(contentsOf: manifestURL) else {
-            canSave = false
-            hasSaveFailed = true
-            return
+        switch file.load() {
+        case .missing:
+            break
+        case let .contents(contents):
+            videos = contents.videos
+            profiles = contents.profiles.isEmpty ? Profile.starters : contents.profiles
+            activeProfileID = contents.activeProfileID
+        case .unreadable:
+            saving = .blocked
+        case .damaged:
+            setDamagedFileAside()
         }
-        guard let snapshot = try? JSONDecoder().decode(Snapshot.self, from: data) else { return setManifestAside() }
-
-        videos = snapshot.videos
-        profiles = snapshot.profiles.isEmpty ? Profile.starters : snapshot.profiles
-        activeProfileID = snapshot.activeProfileID
     }
 
-    private func setManifestAside() {
-        let backup = manifestURL.deletingLastPathComponent().appending(path: "library-unreadable-\(UUID().uuidString).json")
-
+    private func setDamagedFileAside() {
         do {
-            try FileManager.default.moveItem(at: manifestURL, to: backup)
+            try file.setAside()
         } catch {
-            canSave = false
+            saving = .blocked
         }
     }
 
@@ -246,51 +234,40 @@ final class LibraryStore {
     }
 
     private func save() {
-        guard canSave else { return hasSaveFailed = true }
-
-        let snapshot = Snapshot(videos: videos, profiles: profiles, activeProfileID: activeProfileID)
+        announcePlayable()
+        guard saving != .blocked else { return }
 
         do {
-            try JSONEncoder().encode(snapshot).write(to: manifestURL, options: .atomic)
-            hasSaveFailed = false
+            try file.save(.init(videos: videos, profiles: profiles, activeProfileID: activeProfileID))
+            saving = .working
         } catch {
-            hasSaveFailed = true
+            saving = .failed
         }
     }
 
+    private func announcePlayable() {
+        let ids = playable.map(\.id)
+        guard ids != announcedPlayable else { return }
+
+        announcedPlayable = ids
+        onPlayableChange?()
+    }
+
     private func refreshDownloaded() {
-        downloadedIDs = Set(videos.filter { Self.fileSize(at: localURL(for: $0)) != nil }.map(\.id))
+        downloadedIDs = Set(videos.filter { localURL(for: $0).fileSize != nil }.map(\.id))
     }
 
     private func hasCurrentFile(_ video: Video) -> Bool {
-        Self.fileSize(at: localURL(for: video)) == video.size
+        localURL(for: video).fileSize == video.size
     }
 
     private func performSync(from server: ServerAddress) async throws {
-        let incoming = try await fetchVideoList(from: server)
+        let incoming = try await VideoServer(address: server, session: session).videos()
 
         try Task.checkCancellation()
         merge(incoming)
 
         try await downloadAll(incoming.filter { !hasCurrentFile($0) }.map(\.id), from: server)
-    }
-
-    private func fetchVideoList(from server: ServerAddress) async throws -> [Video] {
-        guard let url = server.videosURL else { throw URLError(.badURL) }
-
-        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-        let (data, response) = try await session.data(for: request, delegate: TransferDelegate(origin: url))
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-
-        var seenIDs: Set<String> = []
-
-        return try JSONDecoder().decode([ListEntry].self, from: data)
-            .compactMap(\.video)
-            .filter { video in
-                guard !video.id.isEmpty, video.duration.isFinite, video.duration >= 0, video.size > 0 else { return false }
-
-                return seenIDs.insert(video.id).inserted
-            }
     }
 
     private func merge(_ incoming: [Video]) {
@@ -363,22 +340,14 @@ final class LibraryStore {
     private func fetch(_ id: String, from server: ServerAddress) async throws {
         guard let video = videosByID[id] else { throw URLError(.resourceUnavailable) }
         guard !hasCurrentFile(video) else { return }
-        guard let base = server.videosURL,
-              let url = URL(string: video.url, relativeTo: base)?.absoluteURL,
-              TransferDelegate.isAllowed(url, origin: base)
-        else { throw URLError(.unsupportedURL) }
 
         downloadProgress[id] = 0
         defer { downloadProgress[id] = nil }
 
-        let delegate = TransferDelegate(origin: base, expectedBytes: video.size) { fraction in
+        let temporary = try await VideoServer(address: server, session: session).download(video) { fraction in
             Task { @MainActor in self.report(fraction, for: id) }
         }
-        let (temporary, response) = try await session.download(from: url, delegate: delegate)
         defer { try? FileManager.default.removeItem(at: temporary) }
-
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-        guard Self.fileSize(at: temporary) == video.size else { throw URLError(.cannotDecodeContentData) }
 
         try install(temporary, as: video)
     }
@@ -393,6 +362,7 @@ final class LibraryStore {
         }
 
         downloadedIDs.insert(video.id)
+        announcePlayable()
     }
 
     private func report(_ fraction: Double, for id: String) {
@@ -403,83 +373,5 @@ final class LibraryStore {
 
     private static func indexed(_ videos: [Video]) -> [String: Video] {
         Dictionary(videos.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-    }
-
-    private static func fileSize(at url: URL) -> Int64? {
-        let attributes = try? FileManager.default.attributesOfItem(atPath: url.path)
-
-        return (attributes?[.size] as? NSNumber)?.int64Value
-    }
-
-    @concurrent
-    nonisolated private static func loadThumbnail(from video: URL, cachedAt cache: URL) async -> UIImage? {
-        if let cached = UIImage(contentsOfFile: cache.path) { return cached }
-
-        let asset = AVURLAsset(url: video)
-        guard let duration = try? await asset.load(.duration).seconds, duration.isFinite else { return nil }
-
-        let generator = AVAssetImageGenerator(asset: asset)
-        generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: 480, height: 0)
-
-        let time = CMTime(seconds: min(1, duration * 0.1), preferredTimescale: 600)
-        guard let frame = try? await generator.image(at: time).image else { return nil }
-
-        let image = UIImage(cgImage: frame)
-
-        try? FileManager.default.createDirectory(at: cache.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try? image.jpegData(compressionQuality: 0.8)?.write(to: cache, options: .atomic)
-
-        return image
-    }
-}
-
-nonisolated private struct ListEntry: Decodable {
-    let video: Video?
-
-    init(from decoder: any Decoder) throws {
-        video = try? Video(from: decoder)
-    }
-}
-
-nonisolated private final class TransferDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
-    private let origin: URL
-    private let expectedBytes: Int64
-    private let onProgress: (@Sendable (Double) -> Void)?
-    private var observation: NSKeyValueObservation?
-
-    init(origin: URL, expectedBytes: Int64 = 0, onProgress: (@Sendable (Double) -> Void)? = nil) {
-        self.origin = origin
-        self.expectedBytes = expectedBytes
-        self.onProgress = onProgress
-    }
-
-    static func isAllowed(_ url: URL, origin: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }
-
-        let port = url.port ?? (scheme == "https" ? 443 : 80)
-
-        return url.host()?.lowercased() == origin.host()?.lowercased() && port == origin.port
-    }
-
-    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
-        guard let onProgress else { return }
-
-        observation = task.observe(\.countOfBytesReceived) { [expectedBytes] task, _ in
-            guard task.countOfBytesReceived <= expectedBytes else { return task.cancel() }
-
-            onProgress(Double(task.countOfBytesReceived) / Double(expectedBytes))
-        }
-    }
-
-    func urlSession(
-        _ session: URLSession,
-        task: URLSessionTask,
-        willPerformHTTPRedirection response: HTTPURLResponse,
-        newRequest request: URLRequest
-    ) async -> URLRequest? {
-        guard let url = request.url, Self.isAllowed(url, origin: origin) else { return nil }
-
-        return request
     }
 }

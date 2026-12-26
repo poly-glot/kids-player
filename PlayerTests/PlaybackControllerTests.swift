@@ -27,55 +27,53 @@ struct PlaybackOrderTests {
 }
 
 @Suite(.serialized)
-struct PlaybackControllerTests {
-    private let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+final class PlaybackControllerTests {
+    private let fixture = LibraryFixture()
     private let library: LibraryStore
     private let playback: PlaybackController
     private let video: Video
     private let other: Video
 
-    private struct Manifest: Encodable {
-        let videos: [Video]
-        let profiles: [Profile]
-        let activeProfileID: String
-    }
-
     init() async throws {
-        let videosDirectory = directory.appending(path: "Videos")
-        try FileManager.default.createDirectory(at: videosDirectory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: fixture.videosDirectory, withIntermediateDirectories: true)
 
         var videos: [Video] = []
         for (id, seconds) in [("clip", 2), ("other", 1), ("third", 1)] {
             let placeholder = Video(id: id, title: id, duration: 9, size: 0, url: "/\(id).mp4")
-            let url = videosDirectory.appending(path: placeholder.localFilename)
+            let url = fixture.videosDirectory.appending(path: placeholder.localFilename)
             try await Self.writeClip(to: url, seconds: seconds)
 
             let size = try #require(url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
             videos.append(Video(id: id, title: id, duration: 9, size: Int64(size), url: placeholder.url))
         }
 
-        let profiles = [
+        try fixture.write(videos: videos, profiles: [
             Profile(id: "kids", name: "Kids", videoIDs: ["clip", "other", "third"]),
             Profile(id: "me", name: "Me", videoIDs: ["other"]),
-        ]
-        let manifest = Manifest(videos: videos, profiles: profiles, activeProfileID: "kids")
-        try JSONEncoder().encode(manifest).write(to: directory.appending(path: "library.json"))
+        ])
 
-        library = LibraryStore(directory: directory)
+        library = LibraryStore(directory: fixture.directory)
         playback = PlaybackController(library: library)
         try #require(library.playable.count == 3)
         video = videos[0]
         other = videos[1]
     }
 
-    @Test func loadUsesAssetDurationAndClampsPosition() async throws {
+    deinit {
+        fixture.remove()
+    }
+
+    @Test func loadTakesItsLengthFromTheFileAndStaysInsideIt() async throws {
         playback.load(video, position: 100, autoplay: false)
         try await wait { abs(playback.duration - 2) < 0.1 }
 
         #expect(playback.position <= playback.duration)
         #expect(!playback.isPlaying)
+    }
 
+    @Test func loadStartsFromTheBeginningWhenThePositionIsNotANumber() {
         playback.load(video, position: .nan, autoplay: false)
+
         #expect(playback.position == 0)
     }
 
@@ -95,7 +93,7 @@ struct PlaybackControllerTests {
     }
 
     @Test func playsStopsAtEndAndRestarts() async throws {
-        _ = library.selectProfile(library.addProfile(named: "Empty").id)
+        library.selectProfile(try #require(library.addProfile(named: "Empty")).id)
         playback.load(video, position: 1.6)
         #expect(playback.isPlaying)
 
@@ -115,11 +113,12 @@ struct PlaybackControllerTests {
         try Data("nonsense".utf8).write(to: library.localURL(for: broken))
 
         playback.load(broken)
-        try await wait { playback.failureMessage != nil }
+        try await wait { playback.hasFailed }
         #expect(!playback.isPlaying)
+        #expect(playback.currentVideo == broken)
 
         playback.load(video, autoplay: false)
-        #expect(playback.failureMessage == nil)
+        #expect(!playback.hasFailed)
     }
 
     @Test func secondLoadWins() async throws {
@@ -159,22 +158,39 @@ struct PlaybackControllerTests {
         #expect(playback.isPlaying)
     }
 
-    @Test func profileChangeKeepsOrReplacesCurrentVideo() {
+    @Test func profileChangeKeepsAVideoThatIsInBothPlaylists() {
         playback.load(other, autoplay: false)
-        _ = library.selectProfile("me")
+        library.selectProfile("me")
         playback.profileChanged()
-        #expect(playback.currentVideo == other)
 
-        _ = library.selectProfile("kids")
+        #expect(playback.currentVideo == other)
+    }
+
+    @Test func profileChangeCuesTheNewPlaylistWithoutStartingIt() {
         playback.load(video, autoplay: false)
-        _ = library.selectProfile("me")
+        library.selectProfile("me")
         playback.profileChanged()
+
         #expect(playback.currentVideo == other)
         #expect(!playback.isPlaying)
+    }
 
+    @Test func profileChangeKeepsPlayingWhenAVideoWasPlaying() {
+        playback.load(video)
+        library.selectProfile("me")
+        playback.profileChanged()
+
+        #expect(playback.currentVideo == other)
+        #expect(playback.isPlaying)
+    }
+
+    @Test func emptyPlaylistClearsThePlayer() {
+        playback.load(other, autoplay: false)
+        library.selectProfile("me")
         library.setVideo(other.id, included: false)
         playback.profileChanged()
-        #expect(playback.currentVideo == nil)
+
+        #expect(playback.content == .empty)
         #expect(playback.duration == 0)
     }
 

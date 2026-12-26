@@ -1,80 +1,11 @@
 import Foundation
-import Network
 import Testing
 @testable import Player
 
-nonisolated final class StubServer: @unchecked Sendable {
-    struct Response: Sendable {
-        var status = "200 OK"
-        var headers = ""
-        var body = Data()
-        var stalls = false
-    }
-
-    private let listener: NWListener
-    private let lock = NSLock()
-    private var routes: [String: Response] = [:]
-    private var requests: [String: Int] = [:]
-    private var held: [NWConnection] = []
-
-    init() throws {
-        listener = try NWListener(using: .tcp, on: .any)
-    }
-
-    func start() async throws -> ServerAddress {
-        listener.newConnectionHandler = { [weak self] in self?.serve($0) }
-
-        let states = AsyncStream<NWListener.State> { continuation in
-            listener.stateUpdateHandler = { continuation.yield($0) }
-        }
-        listener.start(queue: .global())
-
-        for await state in states {
-            if case .ready = state { break }
-            if case let .failed(error) = state { throw error }
-        }
-
-        return try #require(ServerAddress(host: "127.0.0.1", port: Int(listener.port?.rawValue ?? 0)))
-    }
-
-    func stop() {
-        listener.cancel()
-        lock.withLock { held.forEach { $0.cancel() } }
-    }
-
-    func route(_ path: String, _ response: Response) {
-        lock.withLock { routes[path] = response }
-    }
-
-    func requestCount(_ path: String) -> Int {
-        lock.withLock { requests[path, default: 0] }
-    }
-
-    private func serve(_ connection: NWConnection) {
-        connection.start(queue: .global())
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { [weak self] data, _, _, _ in
-            guard let self, let data else { return }
-
-            let words = String(decoding: data, as: UTF8.self).split(separator: " ")
-            guard words.count > 1 else { return }
-
-            let path = String(words[1])
-            let response = lock.withLock {
-                requests[path, default: 0] += 1
-                held.append(connection)
-
-                return routes[path] ?? Response(status: "404 Not Found")
-            }
-            let length = response.body.count + (response.stalls ? 1000 : 0)
-            let head = "HTTP/1.1 \(response.status)\r\n\(response.headers)Content-Length: \(length)\r\nConnection: close\r\n\r\n"
-
-            connection.send(content: Data(head.utf8) + response.body, isComplete: !response.stalls, completion: .contentProcessed { _ in })
-        }
-    }
-}
-
 struct LibraryStoreTests {
-    private let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
+    private let fixture = LibraryFixture()
+
+    private var directory: URL { fixture.directory }
 
     private func video(_ id: String, size: Int = 4, url: String? = nil, duration: Double = 9) -> Video {
         Video(id: id, title: id, duration: duration, size: Int64(size), url: url ?? "/files/\(id)")
@@ -93,13 +24,13 @@ struct LibraryStoreTests {
         let address = try await server.start()
         defer {
             server.stop()
-            try? FileManager.default.removeItem(at: directory)
+            fixture.remove()
         }
 
         try await body(server, address)
     }
 
-    @Test func syncDownloadsAndEverythingPersists() async throws {
+    @Test func simultaneousSyncsShareOneRequest() async throws {
         try await withServer { server, address in
             server.route("/videos", try list([video("a"), video("b", url: "files/b")]))
             server.route("/files/a", file("aaaa"))
@@ -111,26 +42,112 @@ struct LibraryStoreTests {
             _ = try await (first, second)
 
             #expect(server.requestCount("/videos") == 1)
+            #expect(store.videos.map(\.id).allSatisfy(store.isDownloaded))
             #expect(!store.isSyncing)
             #expect(store.downloadProgress.isEmpty)
+        }
+    }
+
+    @Test func syncedVideosJoinNoPlaylistUntilAdded() async throws {
+        try await withServer { server, address in
+            server.route("/videos", try list([video("a")]))
+            server.route("/files/a", file("aaaa"))
+            let store = LibraryStore(directory: directory)
+
+            try await store.sync(from: address)
+
             #expect(store.playlist.isEmpty)
+        }
+    }
 
-            store.setVideo("a", included: true)
-            store.setVideo("b", included: true)
-            store.setVideo("ghost", included: true)
-            store.moveVideos(from: [1], to: 0)
+    @Test func playlistEditsSurviveRelaunch() throws {
+        defer { fixture.remove() }
+        try fixture.write(videos: [video("a"), video("b")], profiles: Profile.starters)
+        try fixture.save("aaaa", for: video("a"))
+        try fixture.save("bbbb", for: video("b"))
+        let store = LibraryStore(directory: directory)
+
+        store.setVideo("a", included: true)
+        store.setVideo("b", included: true)
+        store.setVideo("ghost", included: true)
+        store.moveVideos(from: [1], to: 0)
+        store.setRepeatMode(.one)
+        let reloaded = LibraryStore(directory: directory)
+
+        #expect(reloaded.profiles == store.profiles)
+        #expect(reloaded.activeProfile.repeatMode == .one)
+        #expect(reloaded.playable.map(\.id) == ["b", "a"])
+    }
+
+    @Test func listWithAWrongSizeKeepsTheSavedVideoPlayable() async throws {
+        try await withServer { server, address in
+            try fixture.write(videos: [video("a")], profiles: [Profile(id: "kids", name: "Kids", videoIDs: ["a"])])
+            try fixture.save("aaaa", for: video("a"))
+            server.route("/videos", try list([video("a", size: 1)]))
+            let store = LibraryStore(directory: directory)
+
+            await #expect(throws: (any Error).self) { try await store.sync(from: address) }
+
+            #expect(store.playable.map(\.id) == ["a"])
+            #expect(LibraryStore(directory: directory).playable.map(\.id) == ["a"])
+        }
+    }
+
+    @Test func syncFromAnotherServerReplacesTheRunningOne() async throws {
+        try await withServer { slow, slowAddress in
+            let quick = try StubServer()
+            let quickAddress = try await quick.start()
+            defer { quick.stop() }
+            slow.route("/videos", try list([video("slow")]))
+            slow.route("/files/slow", .init(stalls: true))
+            quick.route("/videos", try list([video("quick")]))
+            quick.route("/files/quick", file("abcd"))
+            let store = LibraryStore(directory: directory)
+
+            let first = Task { try await store.sync(from: slowAddress) }
+            try await eventually { slow.requestCount("/files/slow") == 1 }
+            try await store.sync(from: quickAddress)
+
+            #expect(store.isDownloaded("quick"))
+            #expect(!store.isSyncing)
+            await #expect(throws: (any Error).self) { try await first.value }
+        }
+    }
+
+    @Test func downloadFromAnotherServerReplacesTheStalledOne() async throws {
+        try await withServer { stalled, stalledAddress in
+            let working = try StubServer()
+            let workingAddress = try await working.start()
+            defer { working.stop() }
+            stalled.route("/videos", try list([video("m")]))
+            stalled.route("/files/m", .init(stalls: true))
+            working.route("/videos", try list([video("m")]))
+            working.route("/files/m", file("abcd"))
+            let store = LibraryStore(directory: directory)
+
+            let firstSync = Task { try await store.sync(from: stalledAddress) }
+            try await eventually { stalled.requestCount("/files/m") == 1 }
+            try await store.sync(from: workingAddress)
+
+            #expect(store.isDownloaded("m"))
+            await #expect(throws: (any Error).self) { try await firstSync.value }
+        }
+    }
+
+    @Test func playableChangesAreAnnouncedOnce() async throws {
+        try await withServer { server, address in
+            try fixture.write(videos: [video("a")], profiles: [Profile(id: "kids", name: "Kids", videoIDs: ["a"])])
+            server.route("/files/a", file("aaaa"))
+            let store = LibraryStore(directory: directory)
+            var announcements = 0
+            store.onPlayableChange = { announcements += 1 }
+
+            try await store.download("a", from: address)
             store.setRepeatMode(.one)
-            let added = store.addProfile(named: "  ")
+            #expect(announcements == 1)
 
-            #expect(added.name == "New profile")
-            #expect(store.activeProfile.id == "kids")
-
-            let reloaded = LibraryStore(directory: directory)
-
-            #expect(reloaded.videos == store.videos)
-            #expect(reloaded.profiles == store.profiles)
-            #expect(reloaded.activeProfile.repeatMode == .one)
-            #expect(reloaded.playable.map(\.id) == ["b", "a"])
+            store.setVideo("a", included: false)
+            #expect(announcements == 2)
         }
     }
 
@@ -225,27 +242,51 @@ struct LibraryStoreTests {
         }
     }
 
-    @Test func profileRules() throws {
-        defer { try? FileManager.default.removeItem(at: directory) }
+    @Test func unknownProfilesAreRefused() {
+        defer { fixture.remove() }
         let store = LibraryStore(directory: directory)
 
         #expect(!store.selectProfile("nobody"))
         #expect(!store.deleteProfile("nobody"))
+        #expect(store.activeProfile.id == "kids")
+    }
 
-        let added = store.addProfile(named: " Gran ")
+    @Test func profileNamesAreTrimmedCutAndNeverBlank() throws {
+        defer { fixture.remove() }
+        let store = LibraryStore(directory: directory)
+
+        let added = try #require(store.addProfile(named: " Gran "))
         store.renameProfile(added.id, to: "   ")
-
         #expect(store.profiles.last?.name == "Gran")
+
+        store.renameProfile(added.id, to: String(repeating: "n", count: 30))
+        #expect(store.profiles.last?.name.count == Profile.longestName)
+
+        #expect(store.addProfile(named: "  ") == nil)
+        #expect(store.profiles.count == 3)
+    }
+
+    @Test func deletingTheActiveProfileActivatesAnother() throws {
+        defer { fixture.remove() }
+        let store = LibraryStore(directory: directory)
+        let added = try #require(store.addProfile(named: "Gran"))
+
         #expect(store.selectProfile(added.id))
         #expect(store.deleteProfile(added.id))
         #expect(store.activeProfile.id == "kids")
+    }
+
+    @Test func theLastProfileCannotBeDeleted() {
+        defer { fixture.remove() }
+        let store = LibraryStore(directory: directory)
+
         #expect(store.deleteProfile("kids"))
         #expect(!store.deleteProfile("me"))
         #expect(LibraryStore(directory: directory).profiles.map(\.id) == ["me"])
     }
 
     @Test func moveSkipsUnknownIDs() throws {
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { fixture.remove() }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let videos = String(decoding: try JSONEncoder().encode([video("a"), video("b")]), as: UTF8.self)
         let json = #"{"activeProfileID":"p","profiles":[{"id":"p","name":"P","videoIDs":["a","lost","b"],"repeatMode":"next"}],"videos":"# + videos + "}"
@@ -258,11 +299,13 @@ struct LibraryStoreTests {
     }
 
     @Test func unreadableFileIsLeftAloneAndReported() throws {
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { fixture.remove() }
         let manifest = directory.appending(path: "library.json")
         try FileManager.default.createDirectory(at: manifest, withIntermediateDirectories: true)
 
         let store = LibraryStore(directory: directory)
+        #expect(store.hasSaveFailed)
+
         _ = store.addProfile(named: "New")
 
         #expect(store.hasSaveFailed)
@@ -270,7 +313,7 @@ struct LibraryStoreTests {
     }
 
     @Test func corruptFileIsPreserved() throws {
-        defer { try? FileManager.default.removeItem(at: directory) }
+        defer { fixture.remove() }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try Data("not json".utf8).write(to: directory.appending(path: "library.json"))
 

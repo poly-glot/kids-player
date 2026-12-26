@@ -2,216 +2,322 @@ import Foundation
 import Testing
 @testable import Player
 
+nonisolated struct LoadIntentTests {
+    private static let server = ServerAddress(host: "192.168.1.2", port: 9330)
+    private static let before = LoadIntent.World(loadNumber: 3, server: server, profileID: "kids", playlist: ["a", "m"], currentVideoID: "a")
+
+    private static func changed(_ change: (inout LoadIntent.World) -> Void) -> LoadIntent.World {
+        var world = before
+        change(&world)
+        return world
+    }
+
+    @Test func aLoadIsWantedWhenNothingChanged() {
+        #expect(LoadIntent(videoID: "m", before: Self.before).isStillWanted(in: Self.before))
+    }
+
+    @Test(arguments: [
+        changed { $0.loadNumber = 4 },
+        changed { $0.server = ServerAddress(host: "192.168.1.9", port: 9330) },
+        changed { $0.isOffline = true },
+        changed { $0.profileID = "me" },
+        changed { $0.playlist = ["a"] },
+        changed { $0.currentVideoID = "other" }
+    ])
+    func aLoadIsDroppedWhenTheWorldMovedOn(now: LoadIntent.World) {
+        #expect(!LoadIntent(videoID: "m", before: Self.before).isStillWanted(in: now))
+    }
+
+    @Test func aLoadSurvivesTheRequestedVideoBeingCued() {
+        let now = Self.changed { $0.currentVideoID = "m" }
+
+        #expect(LoadIntent(videoID: "m", before: Self.before).isStillWanted(in: now))
+    }
+
+    @Test func aLoadReplacesAVideoThatWasOnlyCuedWhileItWaited() {
+        let empty = Self.changed { $0.currentVideoID = nil }
+        let cued = Self.changed { $0.currentVideoID = "a" }
+        let playing = Self.changed { $0.currentVideoID = "a"; $0.isPlaying = true }
+
+        #expect(LoadIntent(videoID: "m", before: empty).isStillWanted(in: cued))
+        #expect(!LoadIntent(videoID: "m", before: empty).isStillWanted(in: playing))
+    }
+}
+
 @Suite(.serialized)
-struct CommandRouterTests {
-    private struct Manifest: Encodable {
-        let videos: [Video]
-        let profiles: [Profile]
-        let activeProfileID: String
+final class CommandRouterTests {
+    private let fixture = LibraryFixture()
+
+    deinit {
+        fixture.remove()
     }
 
-    private struct Rig {
-        let library: LibraryStore
-        let playback: PlaybackController
-        let connection: RemoteConnection
-        let router: CommandRouter
+    private func video(_ id: String) -> Video {
+        Video(id: id, title: id, duration: 2, size: 4, url: "/files/\(id)")
     }
 
-    private let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
-
-    private func video(_ id: String, size: Int64 = 4) -> Video {
-        Video(id: id, title: id, duration: 2, size: size, url: "/files/\(id)")
-    }
-
-    private func makeRig(saved: [String] = [], missing: [String] = [], kids: [String]) throws -> Rig {
-        let folder = directory.appending(path: "Videos")
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    private func makeApp(saved: [String] = [], missing: [String] = [], kids: [String] = []) throws -> AppModel {
+        try fixture.write(
+            videos: (saved + missing).map(video),
+            profiles: [Profile(id: "kids", name: "Kids", videoIDs: kids), Profile(id: "me", name: "Me")]
+        )
 
         for id in saved {
-            try Data("abcd".utf8).write(to: folder.appending(path: video(id).localFilename))
+            try fixture.save("abcd", for: video(id))
         }
 
-        let manifest = Manifest(
-            videos: (saved + missing).map { video($0) },
-            profiles: [Profile(id: "kids", name: "Kids", videoIDs: kids), Profile(id: "me", name: "Me")],
-            activeProfileID: "kids"
-        )
-        try JSONEncoder().encode(manifest).write(to: directory.appending(path: "library.json"))
-
-        let library = LibraryStore(directory: directory)
-        let playback = PlaybackController(library: library)
-        let connection = RemoteConnection(defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
-        let router = CommandRouter(library: library, playback: playback, connection: connection)
-
-        return Rig(library: library, playback: playback, connection: connection, router: router)
+        return AppModel(directory: fixture.directory, defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
     }
 
     private func load(_ id: String, commandID: Int = 1) -> RemoteCommand {
-        RemoteCommand(id: commandID, action: .load(videoID: id, position: 0, autoplay: false))
+        RemoteCommand(id: commandID, action: .load(videoID: id, position: 0, autoplay: true))
     }
 
-    @Test func wrongSizeInListKeepsSavedVideoPlayable() async throws {
-        let rig = try makeRig(saved: ["a"], kids: ["a"])
+    @Test(arguments: [RemoteCommand.Action.play, .pause, .seek(position: 3)])
+    func transportNeedsAVideo(action: RemoteCommand.Action) async throws {
+        let app = try makeApp()
+
+        #expect(await app.router.reply(to: RemoteCommand(id: 5, action: action)) == .error(id: 5, .noVideo))
+    }
+
+    @Test(arguments: [RemoteCommand.Action.next, .previous])
+    func steppingNeedsAPlaylist(action: RemoteCommand.Action) async throws {
+        let app = try makeApp(missing: ["m"], kids: ["m"])
+
+        #expect(await app.router.reply(to: RemoteCommand(id: 5, action: action)) == .error(id: 5, .emptyPlaylist))
+    }
+
+    @Test func loadRefusesVideosItCannotPlay() async throws {
+        let app = try makeApp(saved: ["a", "b"], kids: ["a"])
+
+        #expect(await app.router.reply(to: load("ghost")) == .error(id: 1, .unknownVideo))
+        #expect(await app.router.reply(to: load("b")) == .error(id: 1, .notInProfile))
+    }
+
+    @Test func loadWithoutAServerCannotDownload() async throws {
+        let app = try makeApp(missing: ["m"], kids: ["m"])
+
+        #expect(await app.router.reply(to: load("m")) == .error(id: 1, .downloadFailed))
+        #expect(await app.router.reply(to: RemoteCommand(id: 2, action: .sync)) == .error(id: 2, .syncFailed))
+    }
+
+    @Test func playIsRefusedForAVideoThatCannotPlay() async throws {
+        let app = try makeApp(saved: ["a"], kids: ["a"])
+        try await eventually { app.playback.hasFailed }
+
+        #expect(await app.router.reply(to: RemoteCommand(id: 3, action: .play)) == .error(id: 3, .playbackFailed))
+    }
+
+    @Test func profileCommandsChangeTheProfileAndItsVideo() async throws {
+        let app = try makeApp(saved: ["a"], kids: ["a"])
+
+        #expect(await app.router.reply(to: RemoteCommand(id: 1, action: .setProfile(profileID: "nobody"))) == .error(id: 1, .unknownProfile))
+        #expect(await app.router.reply(to: RemoteCommand(id: 2, action: .setProfile(profileID: "me"))) == .ok(id: 2))
+        #expect(app.library.activeProfile.id == "me")
+        #expect(app.playback.currentVideo == nil)
+    }
+
+    @Test func repeatCommandIsSavedOnTheActiveProfile() async throws {
+        let app = try makeApp()
+
+        #expect(await app.router.reply(to: RemoteCommand(id: 1, action: .setRepeat(mode: .one))) == .ok(id: 1))
+        #expect(app.library.activeProfile.repeatMode == .one)
+    }
+
+    @Test func stateDescribesThePhone() async throws {
+        let app = try makeApp(saved: ["a"], missing: ["m"], kids: ["a", "m"])
+        let expected = PlayerState(
+            profileId: "kids",
+            profiles: [.init(id: "kids", name: "Kids"), .init(id: "me", name: "Me")],
+            repeat: .next,
+            videoId: "a",
+            position: 0,
+            duration: 2,
+            playing: false,
+            downloaded: ["a"]
+        )
+
+        #expect(await app.router.reply(to: RemoteCommand(id: 9, action: .getState)) == .state(id: 9, expected))
+    }
+
+    @Test func helloNamesThePhone() throws {
+        let app = try makeApp()
+        let router = CommandRouter(library: app.library, playback: app.playback, connection: app.connection, deviceName: "Den iPhone")
+
+        #expect(router.hello == .hello(device: "Den iPhone", state: router.state))
+    }
+
+    @Test(.timeLimit(.minutes(1))) func missingVideoIsDownloadedThenLoaded() async throws {
+        let app = try makeApp(missing: ["m"], kids: ["m"])
         let server = try StubServer()
-        let address = try await server.start()
-        defer { server.stop() }
-        server.route("/videos", .init(body: try JSONEncoder().encode([video("a", size: 1)])))
+        app.connect(to: try await server.start())
+        defer { app.connection.disconnect(); server.stop() }
+        server.route("/files/m", .init(body: Data("abcd".utf8)))
 
-        try? await rig.library.sync(from: address)
-
-        #expect(rig.library.playable.count == 1)
-        #expect(LibraryStore(directory: directory).playable.count == 1)
-    }
-
-    @Test func syncFromAnotherServerReplacesTheRunningOne() async throws {
-        let rig = try makeRig(kids: [])
-        let slow = try StubServer(), quick = try StubServer()
-        let slowAddress = try await slow.start(), quickAddress = try await quick.start()
-        defer { slow.stop(); quick.stop() }
-        slow.route("/videos", .init(body: try JSONEncoder().encode([video("slow")])))
-        slow.route("/files/slow", .init(stalls: true))
-        quick.route("/videos", .init(body: try JSONEncoder().encode([video("quick")])))
-        quick.route("/files/quick", .init(body: Data("abcd".utf8)))
-
-        let first = Task { try await rig.library.sync(from: slowAddress) }
-        try await eventually { slow.requestCount("/files/slow") == 1 }
-        try await rig.library.sync(from: quickAddress)
-
-        #expect(rig.library.isDownloaded("quick"))
-        #expect(!rig.library.isSyncing)
-        await #expect(throws: (any Error).self) { try await first.value }
+        #expect(await app.router.reply(to: load("m")) == .ok(id: 1))
+        #expect(app.playback.currentVideo?.id == "m")
     }
 
     @Test(.timeLimit(.minutes(1))) func videoRemovedFromPlaylistDuringDownloadDoesNotPlay() async throws {
-        let rig = try makeRig(missing: ["m"], kids: ["m"])
+        let app = try makeApp(missing: ["m"], kids: ["m"])
         let server = try StubServer()
-        rig.connection.connect(to: try await server.start())
-        defer { rig.connection.disconnect(); server.stop() }
+        app.connect(to: try await server.start())
+        defer { app.connection.disconnect(); server.stop() }
         server.route("/files/m", .init(body: Data("abcd".utf8)))
 
-        let running = Task { await rig.router.run(load("m")) }
-        while rig.library.downloadProgress["m"] == nil { await Task.yield() }
-        rig.library.setVideo("m", included: false)
-        await running.value
+        let running = Task { await app.router.reply(to: load("m")) }
+        while app.library.downloadProgress["m"] == nil { await Task.yield() }
+        app.library.setVideo("m", included: false)
 
-        #expect(rig.playback.currentVideo == nil)
+        #expect(await running.value == .error(id: 1, .superseded))
+        #expect(app.playback.currentVideo == nil)
     }
 
     @Test(.timeLimit(.minutes(1))) func videoDoesNotStartAfterDisconnect() async throws {
-        let rig = try makeRig(missing: ["m"], kids: ["m"])
+        let app = try makeApp(missing: ["m"], kids: ["m"])
         let server = try StubServer()
-        rig.connection.connect(to: try await server.start())
+        app.connect(to: try await server.start())
         defer { server.stop() }
         server.route("/files/m", .init(body: Data("abcd".utf8)))
 
-        let running = Task { await rig.router.run(load("m")) }
-        while rig.library.downloadProgress["m"] == nil { await Task.yield() }
-        rig.connection.disconnect()
-        await running.value
+        let running = Task { await app.router.reply(to: load("m")) }
+        while app.library.downloadProgress["m"] == nil { await Task.yield() }
+        app.connection.disconnect()
 
-        #expect(rig.playback.currentVideo == nil)
-    }
-
-    @Test(.timeLimit(.minutes(1))) func playIsRefusedForAVideoThatCannotPlay() async throws {
-        let rig = try makeRig(saved: ["a"], kids: ["a"])
-        let server = try await WebSocketServer.start()
-        defer { rig.connection.disconnect(); server.stop() }
-        rig.connection.connect(to: try server.address)
-        try await eventually { server.texts.count == 1 }
-
-        rig.playback.load(video("a"), autoplay: false)
-        try await eventually { rig.playback.failureMessage != nil }
-        await rig.router.run(RemoteCommand(id: 3, action: .play))
-
-        try await eventually { server.texts.contains { $0.contains("playback_failed") } }
-    }
-
-    @Test func switchingServerStopsTheOldSync() async throws {
-        let rig = try makeRig(kids: [])
-        let slow = try StubServer(), other = try StubServer()
-        let slowAddress = try await slow.start(), otherAddress = try await other.start()
-        defer { slow.stop(); other.stop() }
-        slow.route("/videos", .init(body: try JSONEncoder().encode([video("slow"), video("stuck"), video("later")])))
-        slow.route("/files/slow", .init(stalls: true))
-        slow.route("/files/stuck", .init(stalls: true))
-
-        let running = Task { try await rig.library.sync(from: slowAddress) }
-        try await eventually { slow.requestCount("/files/slow") + slow.requestCount("/files/stuck") == 2 }
-        rig.library.cancelTransfers(notFrom: otherAddress)
-
-        await #expect(throws: (any Error).self) { try await running.value }
-        #expect(!rig.library.isSyncing)
-        #expect(slow.requestCount("/files/later") == 0)
+        #expect(await running.value == .error(id: 1, .superseded))
+        #expect(!app.playback.isPlaying)
     }
 
     @Test func latestLoadWinsWhenIDsAreReused() async throws {
-        let rig = try makeRig(missing: ["old", "new"], kids: ["old", "new"])
+        let app = try makeApp(missing: ["old", "new"], kids: ["old", "new"])
         let server = try StubServer()
-        rig.connection.connect(to: try await server.start())
-        defer { rig.connection.disconnect(); server.stop() }
+        app.connect(to: try await server.start())
+        defer { app.connection.disconnect(); server.stop() }
         server.route("/files/old", .init(body: Data("abcd".utf8)))
         server.route("/files/new", .init(body: Data("abcd".utf8)))
 
-        let first = Task { await rig.router.run(load("old")) }
-        let second = Task { await rig.router.run(load("new")) }
-        await first.value
-        await second.value
+        let first = Task { await app.router.reply(to: load("old")) }
+        let second = Task { await app.router.reply(to: load("new")) }
 
-        #expect(rig.playback.currentVideo?.id == "new")
+        #expect(await first.value == .error(id: 1, .superseded))
+        #expect(await second.value == .ok(id: 1))
+        #expect(app.playback.currentVideo?.id == "new")
     }
 
     @Test func replyNeverReachesAnotherServer() async throws {
-        let rig = try makeRig(missing: ["m"], kids: ["m"])
+        let app = try makeApp(missing: ["m"], kids: ["m"])
         let first = try await WebSocketServer.start(), second = try await WebSocketServer.start()
-        defer { rig.connection.disconnect(); first.stop(); second.stop() }
+        defer { app.connection.disconnect(); first.stop(); second.stop() }
 
-        rig.connection.connect(to: try first.address)
+        app.connect(to: try first.address)
         try await eventually { first.texts.count == 1 }
-        let running = Task { await rig.router.run(load("m", commandID: 7)) }
+        let running = Task { await app.router.run(load("m", commandID: 7)) }
         try await eventually { first.texts.contains { $0.contains("downloading") } }
 
-        rig.connection.connect(to: try second.address)
+        app.connect(to: try second.address)
         try await eventually { second.texts.count == 1 }
         first.stop()
         await running.value
-        await rig.router.run(RemoteCommand(id: 8, action: .getState))
+        await app.router.run(RemoteCommand(id: 8, action: .getState))
         try await eventually { second.texts.count == 2 }
 
         #expect(!second.texts.contains { $0.contains(#""id":7"#) })
     }
+}
 
-    @Test func downloadFromAnotherServerReplacesTheStalledOne() async throws {
-        let rig = try makeRig(missing: ["m"], kids: ["m"])
-        let stalled = try StubServer(), working = try StubServer()
-        let stalledAddress = try await stalled.start(), workingAddress = try await working.start()
-        defer { stalled.stop(); working.stop() }
-        stalled.route("/files/m", .init(stalls: true))
-        working.route("/files/m", .init(body: Data("abcd".utf8)))
-        working.route("/videos", .init(body: try JSONEncoder().encode([video("m")])))
-        stalled.route("/videos", .init(body: try JSONEncoder().encode([video("m")])))
+@Suite(.serialized)
+final class AppModelTests {
+    private let fixture = LibraryFixture()
 
-        let firstSync = Task { try await rig.library.sync(from: stalledAddress) }
-        let firstLoad = Task { try await rig.library.download("m", from: stalledAddress) }
-        try await eventually { stalled.requestCount("/files/m") == 1 }
-        try await rig.library.sync(from: workingAddress)
-
-        #expect(rig.library.isDownloaded("m"))
-        await #expect(throws: (any Error).self) { try await firstSync.value }
-        await #expect(throws: (any Error).self) { try await firstLoad.value }
+    deinit {
+        fixture.remove()
     }
 
-    @Test(.timeLimit(.minutes(1))) func requestedVideoReplacesOneThatWasOnlyCued() async throws {
-        let rig = try makeRig(saved: ["a"], missing: ["m"], kids: ["a", "m"])
+    private func video(_ id: String) -> Video {
+        Video(id: id, title: id, duration: 2, size: 4, url: "/files/\(id)")
+    }
+
+    private func makeApp(saved: [String], missing: [String] = [], kids: [String], me: [String] = []) throws -> AppModel {
+        try fixture.write(
+            videos: (saved + missing).map(video),
+            profiles: [Profile(id: "kids", name: "Kids", videoIDs: kids), Profile(id: "me", name: "Me", videoIDs: me)]
+        )
+
+        for id in saved {
+            try fixture.save("abcd", for: video(id))
+        }
+
+        return AppModel(directory: fixture.directory, defaults: try #require(UserDefaults(suiteName: UUID().uuidString)))
+    }
+
+    @Test func launchCuesTheFirstPlayableVideoWithoutPlayingIt() throws {
+        let app = try makeApp(saved: ["b"], missing: ["a"], kids: ["a", "b"])
+
+        #expect(app.playback.currentVideo?.id == "b")
+        #expect(!app.playback.isPlaying)
+    }
+
+    @Test func removingTheCurrentVideoMovesToTheNextOne() throws {
+        let app = try makeApp(saved: ["a", "b"], kids: ["a", "b"])
+
+        app.library.setVideo("a", included: false)
+
+        #expect(app.playback.currentVideo?.id == "b")
+    }
+
+    @Test func switchingProfileSwitchesTheVideo() throws {
+        let app = try makeApp(saved: ["a", "b"], kids: ["a"], me: ["b"])
+
+        app.library.selectProfile("me")
+
+        #expect(app.playback.currentVideo?.id == "b")
+    }
+
+    @Test func deletingTheActiveProfileFallsBackToTheNextProfile() throws {
+        let app = try makeApp(saved: ["a", "b"], kids: ["a"], me: ["b"])
+
+        app.library.deleteProfile("kids")
+
+        #expect(app.library.activeProfile.id == "me")
+        #expect(app.playback.currentVideo?.id == "b")
+    }
+
+    @Test func emptyingThePlaylistClearsThePlayer() throws {
+        let app = try makeApp(saved: ["a"], kids: ["a"])
+
+        app.library.setVideo("a", included: false)
+
+        #expect(app.playback.currentVideo == nil)
+    }
+
+    @Test func aFinishedDownloadIsCuedWhenNothingIsLoaded() async throws {
+        let app = try makeApp(saved: [], missing: ["m"], kids: ["m"])
         let server = try StubServer()
-        rig.connection.connect(to: try await server.start())
-        defer { rig.connection.disconnect(); server.stop() }
+        let address = try await server.start()
+        defer { server.stop() }
         server.route("/files/m", .init(body: Data("abcd".utf8)))
 
-        let running = Task { await rig.router.run(load("m")) }
-        while rig.library.downloadProgress["m"] == nil { await Task.yield() }
-        rig.playback.load(video("a"), autoplay: false)
-        await running.value
+        try await app.library.download("m", from: address)
 
-        #expect(rig.playback.currentVideo?.id == "m")
+        #expect(app.playback.currentVideo?.id == "m")
+        #expect(!app.playback.isPlaying)
+    }
+
+    @Test func connectingToAnotherServerStopsTheOldSync() async throws {
+        let app = try makeApp(saved: [], kids: [])
+        let slow = try StubServer(), other = try StubServer()
+        let slowAddress = try await slow.start(), otherAddress = try await other.start()
+        defer { app.connection.disconnect(); slow.stop(); other.stop() }
+        slow.route("/videos", .init(body: try JSONEncoder().encode([video("slow"), video("stuck"), video("later")])))
+        slow.route("/files/slow", .init(stalls: true))
+        slow.route("/files/stuck", .init(stalls: true))
+
+        let running = Task { try await app.library.sync(from: slowAddress) }
+        try await eventually { slow.requestCount("/files/slow") + slow.requestCount("/files/stuck") == 2 }
+        app.connect(to: otherAddress)
+
+        await #expect(throws: (any Error).self) { try await running.value }
+        #expect(!app.library.isSyncing)
+        #expect(slow.requestCount("/files/later") == 0)
     }
 }

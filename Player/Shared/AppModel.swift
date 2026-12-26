@@ -1,5 +1,5 @@
-import Foundation
 import Observation
+import UIKit
 
 @Observable
 final class AppModel {
@@ -7,6 +7,7 @@ final class AppModel {
     let playback: PlaybackController
     let connection: RemoteConnection
     let scanner: NetworkScanner
+    @ObservationIgnored let thumbnails = VideoThumbnails()
     @ObservationIgnored let router: CommandRouter
 
     init(directory: URL = .applicationSupportDirectory.appending(path: "Library"), defaults: UserDefaults = .standard) {
@@ -14,25 +15,20 @@ final class AppModel {
         playback = PlaybackController(library: library)
         connection = RemoteConnection(defaults: defaults)
         scanner = NetworkScanner()
-        router = CommandRouter(library: library, playback: playback, connection: connection)
-    }
+        router = CommandRouter(
+            library: library,
+            playback: playback,
+            connection: connection,
+            deviceName: UIDevice.current.name
+        )
 
-    func selectProfile(_ id: String) {
-        guard library.selectProfile(id) else { return }
-
+        library.onPlayableChange = { [weak playback] in playback?.profileChanged() }
+        NowPlayingCenter.register { [weak playback] control in playback?.perform(control) }
         playback.profileChanged()
     }
 
-    func playlistChanged() {
-        let isCurrentVideoListed = playback.currentVideo.map { library.activeProfile.videoIDs.contains($0.id) } ?? false
-        guard !isCurrentVideoListed else { return }
-
-        playback.profileChanged()
-    }
-
-    func deleteProfile(_ id: String) {
-        guard library.deleteProfile(id) else { return }
-
-        playback.profileChanged()
+    func connect(to server: ServerAddress) {
+        library.cancelTransfers(notFrom: server)
+        connection.connect(to: server)
     }
 }

@@ -1,22 +1,50 @@
-import UIKit
+import Foundation
+
+nonisolated struct LoadIntent: Equatable {
+    struct World: Equatable {
+        var loadNumber = 0
+        var server: ServerAddress?
+        var isOffline = false
+        var profileID = ""
+        var playlist: [String] = []
+        var currentVideoID: String?
+        var isPlaying = false
+    }
+
+    let videoID: String
+    let before: World
+
+    func isStillWanted(in now: World) -> Bool {
+        let wasOnlyCued = before.currentVideoID == nil && !now.isPlaying
+        let isSelectionUnchanged = now.currentVideoID == before.currentVideoID || now.currentVideoID == videoID || wasOnlyCued
+        let isSameSession = now.loadNumber == before.loadNumber && now.server == before.server && !now.isOffline
+        let isSamePlaylist = now.profileID == before.profileID && now.playlist.contains(videoID)
+
+        return isSameSession && isSamePlaylist && isSelectionUnchanged
+    }
+}
 
 final class CommandRouter {
     private let library: LibraryStore
     private let playback: PlaybackController
     private let connection: RemoteConnection
-    private var latestLoad = 0
+    private let deviceName: String
+    private var loadNumber = 0
 
-    init(library: LibraryStore, playback: PlaybackController, connection: RemoteConnection) {
+    init(library: LibraryStore, playback: PlaybackController, connection: RemoteConnection, deviceName: String) {
         self.library = library
         self.playback = playback
         self.connection = connection
+        self.deviceName = deviceName
 
         connection.onCommand = { [weak self] command in
             Task { await self?.run(command) }
         }
-        connection.makeHello = { [weak self] in
-            self.map { .hello(device: UIDevice.current.name, state: $0.state) }
-        }
+        connection.makeHello = { [weak self] in self?.hello }
+    }
+
+    var hello: RemoteReply {
+        .hello(device: deviceName, state: state)
     }
 
     var state: PlayerState {
@@ -34,31 +62,33 @@ final class CommandRouter {
 
     func run(_ command: RemoteCommand) async {
         let sender = connection.server
-        let outcome: RemoteReply
-
-        do {
-            outcome = try await reply(to: command, from: sender)
-        } catch {
-            outcome = .error(id: command.id, error as? RemoteFailure ?? .badRequest)
-        }
+        let outcome = await reply(to: command)
 
         guard connection.server == sender else { return }
 
         connection.send(outcome)
     }
 
-    private func reply(to command: RemoteCommand, from sender: ServerAddress?) async throws -> RemoteReply {
+    func reply(to command: RemoteCommand) async -> RemoteReply {
+        do {
+            return try await perform(command)
+        } catch {
+            return .error(id: command.id, error as? RemoteFailure ?? .badRequest)
+        }
+    }
+
+    private func perform(_ command: RemoteCommand) async throws -> RemoteReply {
         switch command.action {
         case .getState:
             return .state(id: command.id, state)
         case let .load(videoID, position, autoplay):
-            try await load(videoID, position: position, autoplay: autoplay, commandID: command.id, from: sender)
+            try await load(videoID, position: position, autoplay: autoplay, commandID: command.id)
         case let .seek(position):
             try requireVideo()
             playback.seek(to: position)
         case .play:
             try requireVideo()
-            guard playback.failureMessage == nil else { throw RemoteFailure.playbackFailed }
+            guard !playback.hasFailed else { throw RemoteFailure.playbackFailed }
 
             playback.play()
         case .pause:
@@ -72,48 +102,47 @@ final class CommandRouter {
             playback.previous()
         case let .setProfile(profileID):
             guard library.selectProfile(profileID) else { throw RemoteFailure.unknownProfile }
-            playback.profileChanged()
         case let .setRepeat(mode):
             library.setRepeatMode(mode)
         case .sync:
             connection.send(.downloading(id: command.id))
-            try await sync(from: sender)
+            try await sync()
         }
 
         return .ok(id: command.id)
     }
 
-    private func load(_ videoID: String, position: Double, autoplay: Bool, commandID: Int, from sender: ServerAddress?) async throws {
+    private var world: LoadIntent.World {
+        LoadIntent.World(
+            loadNumber: loadNumber,
+            server: connection.server,
+            isOffline: connection.status == .offline,
+            profileID: library.activeProfile.id,
+            playlist: library.activeProfile.videoIDs,
+            currentVideoID: playback.currentVideo?.id,
+            isPlaying: playback.isPlaying
+        )
+    }
+
+    private func load(_ videoID: String, position: Double, autoplay: Bool, commandID: Int) async throws {
         guard let video = library.video(videoID) else { throw RemoteFailure.unknownVideo }
         guard library.activeProfile.videoIDs.contains(videoID) else { throw RemoteFailure.notInProfile }
 
-        latestLoad += 1
-        let thisLoad = latestLoad
-        let videoBeforeDownload = playback.currentVideo
-        let profileBeforeDownload = library.activeProfile.id
+        loadNumber += 1
+        let intent = LoadIntent(videoID: videoID, before: world)
 
         if !library.isDownloaded(videoID) {
             connection.send(.downloading(id: commandID))
-            try await download(videoID, from: sender)
+            try await download(videoID)
         }
 
-        let isOnlyCued = videoBeforeDownload == nil && !playback.isPlaying
-        let isSelectionUnchanged = playback.currentVideo == videoBeforeDownload
-            || playback.currentVideo?.id == videoID
-            || isOnlyCued
-        let isStillWanted = latestLoad == thisLoad
-            && connection.server == sender
-            && connection.status != .offline
-            && library.activeProfile.videoIDs.contains(videoID)
-            && isSelectionUnchanged
-            && library.activeProfile.id == profileBeforeDownload
-        guard isStillWanted else { throw RemoteFailure.superseded }
+        guard intent.isStillWanted(in: world) else { throw RemoteFailure.superseded }
 
         playback.load(video, position: position, autoplay: autoplay)
     }
 
-    private func download(_ videoID: String, from server: ServerAddress?) async throws {
-        guard let server else { throw RemoteFailure.downloadFailed }
+    private func download(_ videoID: String) async throws {
+        guard let server = connection.server else { throw RemoteFailure.downloadFailed }
 
         do {
             try await library.download(videoID, from: server)
@@ -122,8 +151,8 @@ final class CommandRouter {
         }
     }
 
-    private func sync(from server: ServerAddress?) async throws {
-        guard let server else { throw RemoteFailure.syncFailed }
+    private func sync() async throws {
+        guard let server = connection.server else { throw RemoteFailure.syncFailed }
 
         do {
             try await library.sync(from: server)
