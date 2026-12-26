@@ -1,7 +1,7 @@
 import SwiftUI
 
 struct VideoCard: View {
-    private static let cardWidth: CGFloat = 176
+    private static let cardWidth: CGFloat = 144
     private static let rowThumbnailWidth: CGFloat = 128
 
     @Environment(AppModel.self) private var app

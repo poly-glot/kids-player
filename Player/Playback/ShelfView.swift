@@ -1,6 +1,6 @@
 import SwiftUI
 
-struct ShelfView<Drag: Gesture>: View {
+struct ShelfView: View {
     private enum Notice {
         case downloadFailed(Video)
         case serverNeeded(Video)
@@ -22,36 +22,43 @@ struct ShelfView<Drag: Gesture>: View {
 
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
-    @AccessibilityFocusState private var isTitleFocused: Bool
 
     let layout: PlayerLayout
-    @Binding var isOpen: Bool
-    let isShowing: Bool
-    let drag: Drag
-    let close: () -> Void
+    let onInteraction: () -> Void
     let openServer: () -> Void
 
     @State private var notice: Notice?
 
     private var currentID: String? { app.playback.currentVideo?.id }
-    private var isVertical: Bool { layout.isPortrait || typeSize.isAccessibilitySize }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-
-            if app.library.playlist.isEmpty {
-                emptyMessage
-            } else {
-                videoList
+        ScrollViewReader { proxy in
+            Group {
+                if layout.isPortrait {
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 12) { cards }
+                            .padding(.horizontal, layout.margin)
+                            .padding(.top, 8)
+                            .padding(.bottom, layout.insets.bottom + 12)
+                    }
+                } else {
+                    ScrollView(.horizontal) {
+                        HStack(alignment: .top, spacing: 14) { cards }
+                            .padding(.horizontal, layout.margin)
+                            .padding(.top, 8)
+                    }
+                    .scrollIndicators(.hidden)
+                    .padding(.bottom, max(layout.insets.bottom, 8))
+                }
             }
+            .onAppear { showCurrent(with: proxy) }
+            .onChange(of: currentID) { showCurrent(with: proxy) }
+            .onChange(of: layout.isPortrait) { showCurrent(with: proxy) }
         }
         .foregroundStyle(.white)
-        .background(Color.shelf.opacity(0.97), in: .rect(topLeadingRadius: 22, topTrailingRadius: 22))
+        .simultaneousGesture(DragGesture().onChanged { _ in onInteraction() })
         .accessibilityElement(children: .contain)
-        .accessibilityAddTraits(.isModal)
-        .accessibilityAction(.escape, close)
-        .onChange(of: isOpen) { isTitleFocused = isOpen }
+        .accessibilityLabel(PlaybackText.playlistTitle(app.library.activeProfile))
         .alert(
             notice?.title ?? "",
             isPresented: $notice.isPresent(),
@@ -67,71 +74,9 @@ struct ShelfView<Drag: Gesture>: View {
         }
     }
 
-    private var header: some View {
-        VStack(spacing: 0) {
-            Capsule()
-                .fill(.white.opacity(0.5))
-                .frame(width: 38, height: 4)
-                .padding(.top, 8)
-                .accessibilityHidden(true)
-
-            HStack(spacing: 12) {
-                Text(PlaybackText.playlistTitle(app.library.activeProfile))
-                    .font(.headline)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityFocused($isTitleFocused)
-
-                Button(action: close) {
-                    Text("Close")
-                        .font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 14)
-                }
-                .buttonStyle(OverlayButtonStyle())
-            }
-            .padding(.bottom, 6)
-        }
-        .padding(.horizontal, layout.margin)
-        .contentShape(.rect)
-        .highPriorityGesture(drag)
-    }
-
-    private var emptyMessage: some View {
-        ScrollView {
-            Text("No videos in this playlist yet. Add some from the profile button at the top of the player.")
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, layout.margin)
-                .padding(.top, 8)
-        }
-    }
-
-    private var videoList: some View {
-        ScrollViewReader { proxy in
-            Group {
-                if isVertical {
-                    ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 12) { cards }
-                            .padding(.horizontal, layout.margin)
-                            .padding(.top, 4)
-                            .padding(.bottom, layout.insets.bottom + 12)
-                    }
-                } else {
-                    ScrollView(.horizontal) {
-                        LazyHStack(alignment: .top, spacing: 14) { cards }
-                            .padding(.horizontal, layout.margin)
-                            .padding(.top, 4)
-                    }
-                    .scrollIndicators(.hidden)
-                }
-            }
-            .onChange(of: isShowing) { if isShowing { showCurrent(with: proxy) } }
-            .onChange(of: isVertical) { showCurrent(with: proxy) }
-        }
-    }
-
     private var cards: some View {
         ForEach(app.library.playlist) { video in
-            VideoCard(video: video, isCurrent: video.id == currentID, isVertical: isVertical) { choose(video) }
+            VideoCard(video: video, isCurrent: video.id == currentID, isVertical: layout.isPortrait) { choose(video) }
         }
     }
 
@@ -142,23 +87,14 @@ struct ShelfView<Drag: Gesture>: View {
     }
 
     private func choose(_ video: Video) {
+        onInteraction()
+
         switch app.choice(for: video) {
-        case .play:
-            app.playback.load(video)
-            close()
-        case .alreadyDownloading:
-            break
-        case .needsServer:
-            notice = .serverNeeded(video)
-        case let .download(server):
-            Task { await download(video, from: server) }
+        case .play: app.playback.load(video)
+        case .alreadyDownloading: break
+        case .needsServer: notice = .serverNeeded(video)
+        case let .download(server): Task { await download(video, from: server) }
         }
-    }
-
-    private func report(_ notice: Notice) {
-        guard isOpen else { return announce(notice.title) }
-
-        self.notice = notice
     }
 
     private func download(_ video: Video, from server: ServerAddress) async {
@@ -167,7 +103,7 @@ struct ShelfView<Drag: Gesture>: View {
         do {
             try await app.library.download(video.id, from: server)
         } catch {
-            report(.downloadFailed(video))
+            notice = .downloadFailed(video)
         }
     }
 }
@@ -177,20 +113,11 @@ private struct ShelfPreview: View {
     var library = PreviewLibrary.downloaded
     var prepare: (AppModel) -> Void = { _ in }
 
-    @State var isOpen = true
-
     var body: some View {
         PreviewApp(library, prepare: prepare) { _ in
             PreviewLayout { layout in
-                ShelfView(
-                    layout: layout,
-                    isOpen: $isOpen,
-                    isShowing: true,
-                    drag: DragGesture(),
-                    close: {},
-                    openServer: {}
-                )
-                .frame(height: layout.shelfHeight)
+                ShelfView(layout: layout, onInteraction: {}, openServer: {})
+                    .frame(maxHeight: .infinity, alignment: .bottom)
             }
         }
     }
@@ -201,8 +128,6 @@ private struct ShelfPreview: View {
 #Preview("Playlist, landscape", traits: .landscapeLeft) { ShelfPreview() }
 
 #Preview("Nothing downloaded") { ShelfPreview(library: .noneDownloaded) }
-
-#Preview("Empty playlist") { ShelfPreview(library: .emptyPlaylist) }
 
 #Preview("Downloading") { ShelfPreview(prepare: { $0.showSync() }) }
 #endif

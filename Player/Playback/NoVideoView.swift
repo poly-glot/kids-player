@@ -5,7 +5,6 @@ struct NoVideoView: View {
 
     let openServer: () -> Void
     let openProfiles: () -> Void
-    let openShelf: () -> Void
 
     var body: some View {
         GeometryReader { geometry in
@@ -42,9 +41,7 @@ struct NoVideoView: View {
             prompt(
                 String(localized: "Nothing is playing"),
                 symbol: "play.rectangle",
-                detail: String(localized: "Pick a video from the playlist."),
-                button: String(localized: "Pick a video"),
-                action: openShelf
+                detail: String(localized: "Pick a video from the playlist.")
             )
         }
     }
@@ -53,8 +50,8 @@ struct NoVideoView: View {
         _ title: String,
         symbol: String,
         detail: String,
-        button: String,
-        action: @escaping () -> Void
+        button: String? = nil,
+        action: @escaping () -> Void = {}
     ) -> some View {
         VStack(spacing: 10) {
             Image(systemName: symbol)
@@ -69,17 +66,19 @@ struct NoVideoView: View {
             Text(detail)
                 .foregroundStyle(.white.opacity(0.8))
 
-            Button(action: action) {
-                Text(button)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(Color.onAccent)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
-                    .frame(minHeight: 44)
-                    .background(.tint, in: .capsule)
+            if let button {
+                Button(action: action) {
+                    Text(button)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Color.onAccent)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 8)
+                        .frame(minHeight: 44)
+                        .background(.tint, in: .capsule)
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6)
             }
-            .buttonStyle(.plain)
-            .padding(.top, 6)
         }
         .foregroundStyle(.white)
         .multilineTextAlignment(.center)
@@ -89,25 +88,25 @@ struct NoVideoView: View {
 #if DEBUG
 #Preview("No videos yet") {
     PreviewApp(.empty) { _ in
-        NoVideoView(openServer: {}, openProfiles: {}, openShelf: {})
+        NoVideoView(openServer: {}, openProfiles: {})
     }
 }
 
 #Preview("Empty playlist") {
     PreviewApp(.emptyPlaylist) { _ in
-        NoVideoView(openServer: {}, openProfiles: {}, openShelf: {})
+        NoVideoView(openServer: {}, openProfiles: {})
     }
 }
 
 #Preview("Nothing is playing") {
     PreviewApp(.noneDownloaded) { _ in
-        NoVideoView(openServer: {}, openProfiles: {}, openShelf: {})
+        NoVideoView(openServer: {}, openProfiles: {})
     }
 }
 
 #Preview("Getting your videos") {
     PreviewApp(.empty, prepare: { $0.showSync() }) { _ in
-        NoVideoView(openServer: {}, openProfiles: {}, openShelf: {})
+        NoVideoView(openServer: {}, openProfiles: {})
     }
 }
 #endif

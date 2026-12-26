@@ -14,20 +14,16 @@ struct PlayerView: View {
     }
 
     private static let fadeDelay = Duration.seconds(3)
-    private static let shelfAnimation = Animation.snappy(duration: 0.3)
 
     @Environment(AppModel.self) private var app
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlRunning
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverRunning
 
     @State private var interactions = 0
     @State private var isAwake = true
     @State private var isScrubbing = false
-    @State private var isShelfOpen = false
     @State private var sheet: Sheet?
     @State private var stage = CGRect.zero
-    @GestureState(resetTransaction: Transaction(animation: shelfAnimation)) private var dragDistance: CGFloat = 0
 
     private var visibility: ControlsVisibility {
         ControlsVisibility(
@@ -36,8 +32,7 @@ struct PlayerView: View {
             isAssistiveTechnologyRunning: isVoiceOverRunning || isSwitchControlRunning,
             isAwake: isAwake,
             isPlaying: app.playback.isPlaying,
-            isScrubbing: isScrubbing,
-            isShelfOpen: isShelfOpen
+            isScrubbing: isScrubbing
         )
     }
 
@@ -45,14 +40,10 @@ struct PlayerView: View {
         GeometryReader { geometry in
             let layout = PlayerLayout(safeSize: geometry.size, insets: geometry.safeAreaInsets)
 
-            ZStack(alignment: .bottom) {
-                player(layout)
-
-                shelf(layout)
-            }
-            .frame(width: layout.size.width, height: layout.size.height)
-            .coordinateSpace(.named(PlayerLayout.space))
-            .ignoresSafeArea()
+            player(layout)
+                .frame(width: layout.size.width, height: layout.size.height)
+                .coordinateSpace(.named(PlayerLayout.space))
+                .ignoresSafeArea()
         }
         .ignoresSafeArea(.keyboard)
         .background(.black)
@@ -63,7 +54,7 @@ struct PlayerView: View {
             announce(PlaybackText.failure)
         }
         .defersSystemGestures(on: .bottom)
-        .persistentSystemOverlays(visibility.isVisible || isShelfOpen ? .automatic : .hidden)
+        .persistentSystemOverlays(visibility.isVisible ? .automatic : .hidden)
         .sheet(item: $sheet, onDismiss: wake) { sheet in
             Group {
                 switch sheet {
@@ -89,21 +80,18 @@ struct PlayerView: View {
             Color.clear
                 .contentShape(.rect)
                 .onTapGesture(perform: videoTapped)
-                .gesture(shelfDrag(layout))
                 .accessibilityElement()
                 .accessibilityLabel("Show controls")
                 .accessibilityAddTraits(.isButton)
-                .accessibilityHidden(visibility.isVisible || isShelfOpen)
+                .accessibilityHidden(visibility.isVisible)
 
             ControlsOverlay(
                 layout: layout,
                 isScrubbing: $isScrubbing,
                 stage: $stage,
-                shelfDrag: shelfDrag(layout),
                 onInteraction: wake,
                 openProfiles: { sheet = .profiles },
-                openServer: { sheet = .server },
-                openShelf: { setShelf(open: true) }
+                openServer: { sheet = .server }
             )
             .opacity(visibility.isVisible ? 1 : 0)
             .allowsHitTesting(visibility.isVisible)
@@ -111,48 +99,7 @@ struct PlayerView: View {
         }
     }
 
-    private func shelf(_ layout: PlayerLayout) -> some View {
-        let offset = ShelfPosition.offset(isOpen: isShelfOpen, dragged: dragDistance, height: layout.shelfHeight)
-
-        return ShelfView(
-            layout: layout,
-            isOpen: $isShelfOpen,
-            isShowing: offset < layout.shelfHeight,
-            drag: shelfDrag(layout),
-            close: { setShelf(open: false) },
-            openServer: {
-                setShelf(open: false)
-                sheet = .server
-            }
-        )
-        .frame(height: layout.shelfHeight)
-        .offset(y: reduceMotion ? 0 : offset)
-        .opacity(reduceMotion ? 1 - offset / layout.shelfHeight : 1)
-        .allowsHitTesting(isShelfOpen)
-        .accessibilityHidden(!isShelfOpen)
-    }
-
-    private func shelfDrag(_ layout: PlayerLayout) -> some Gesture {
-        DragGesture(minimumDistance: 12, coordinateSpace: .global)
-            .updating($dragDistance) { drag, distance, _ in distance = drag.translation.height }
-            .onEnded { drag in
-                setShelf(
-                    open: ShelfPosition.settlesOpen(
-                        isOpen: isShelfOpen,
-                        predicted: drag.predictedEndTranslation.height,
-                        height: layout.shelfHeight
-                    ))
-            }
-    }
-
-    private func setShelf(open: Bool) {
-        if isShelfOpen && !open { wake() }
-
-        withAnimation(Self.shelfAnimation) { isShelfOpen = open }
-    }
-
     private func videoTapped() {
-        if isShelfOpen { return setShelf(open: false) }
         if visibility.neverFades { return }
 
         isAwake.toggle()
