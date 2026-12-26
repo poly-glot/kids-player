@@ -71,9 +71,3 @@ select {
 .page-message {
     padding: var(--gutter);
 }
-
-@media (prefers-reduced-motion: reduce) {
-    * {
-        transition: none !important;
-    }
-}

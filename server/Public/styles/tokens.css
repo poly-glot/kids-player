@@ -1,16 +1,18 @@
 :root {
     --accent: #ff6a4d;
+    --control: light-dark(#1b0905, #fff1ed);
     --danger: light-dark(#b3261e, #ff9a8f);
     --focus: light-dark(#0b57d0, #a8c7fa);
     --ground: light-dark(#fff, #16110f);
+    --gutter: max(16px, 4vw);
     --hero: light-dark(#ff6a4d, #6e2517);
     --hero-ink: light-dark(#1b0905, #fff1ed);
     --ink: light-dark(#1b1210, #f8edea);
     --ink-soft: light-dark(#665650, #c2aea7);
     --line: light-dark(#e6d9d5, #3f312d);
     --on-accent: #1b0905;
+    --on-control: light-dark(#fff, #1b0905);
     --radius: 12px;
     --surface: light-dark(#fff2ee, #251b18);
-    --gutter: max(16px, 4vw);
     color-scheme: light dark;
 }
