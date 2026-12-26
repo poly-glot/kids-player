@@ -31,12 +31,8 @@ export const videosMatching = (videos, query) => {
     return videos.filter(({ title }) => title.toLocaleLowerCase().includes(wanted));
 };
 
-const videosExcept = (ids, videos) => {
-    const excluded = new Set(ids);
+export const videosMissingFrom = (phone, videos) => {
+    const downloaded = new Set(phone.state.downloaded);
 
-    return videos.filter(({ id }) => !excluded.has(id));
+    return videos.filter(({ id }) => !downloaded.has(id));
 };
-
-export const videosMissingFrom = (phone, videos) => videosExcept(phone.state.downloaded, videos);
-
-export const videosAddedSince = (previous, videos) => videosExcept(previous.map(({ id }) => id), videos);

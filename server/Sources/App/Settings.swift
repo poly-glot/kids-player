@@ -10,8 +10,6 @@ public struct Settings: Sendable {
     public var maximumUploadBytes: Int64 = 4 * 1024 * 1024 * 1024
     public var phoneReplyTimeout: Duration = .seconds(5)
     public var phonePollInterval: Duration = .seconds(1)
-    public var importJob: String?
-    public var importCollectInterval: Duration = .seconds(5)
 
     public init(dataDirectory: URL) {
         self.dataDirectory = dataDirectory
@@ -26,7 +24,6 @@ public struct Settings: Sendable {
         settings.port = try number("PORT", in: 1...65_535) ?? settings.port
         settings.password = Environment.get("PANEL_PASSWORD").flatMap { $0.isEmpty ? nil : $0 }
         settings.usesSecureCookies = Environment.get("SECURE_COOKIES") == "true"
-        settings.importJob = Environment.get("IMPORT_JOB").flatMap { $0.isEmpty ? nil : $0 }
 
         if let megabytes = try number("MAX_UPLOAD_MB", in: 1...1_000_000) {
             settings.maximumUploadBytes = Int64(megabytes) * 1024 * 1024

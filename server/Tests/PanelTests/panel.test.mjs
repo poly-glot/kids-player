@@ -2,10 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { clock, fileSize, titleFromFilename } from '../../Public/core/format.js';
 import { connectLive } from '../../Public/core/live.js';
-import { estimatedPosition, phoneAddress, selectedPhone, videosAddedSince, videosMatching, videosMissingFrom } from '../../Public/core/state.js';
+import { estimatedPosition, phoneAddress, selectedPhone, videosMatching, videosMissingFrom } from '../../Public/core/state.js';
 import { createStore } from '../../Public/core/store.js';
 import { createUploadQueue } from '../../Public/features/uploads/upload-queue.js';
-import { createYouTubeImport } from '../../Public/features/uploads/youtube.js';
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -54,11 +53,6 @@ test('videosMissingFrom lists what the phone lacks', () => {
     assert.deepEqual(missing.map(({ id }) => id), ['b']);
 });
 
-test('videosAddedSince lists only new videos', () => {
-    const added = videosAddedSince([{ id: 'a' }], [{ id: 'a' }, { id: 'b' }]);
-    assert.deepEqual(added.map(({ id }) => id), ['b']);
-});
-
 test('live updates poll while the socket is closed and stop once it opens', async (t) => {
     t.mock.timers.enable({ apis: ['setTimeout'] });
     const sockets = [];
@@ -103,39 +97,6 @@ test('live updates poll while the socket is closed and stop once it opens', asyn
     await flush();
     assert.deepEqual(seen, ['first', 'second', 'open', 'closed', 'closed']);
     disconnect();
-});
-
-test('polled imports finish when a video appears or the wait runs out', async (t) => {
-    let now = 0;
-    t.mock.method(performance, 'now', () => now);
-    t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 202 }));
-    t.after(() => delete globalThis.document);
-
-    const status = {};
-    const input = {};
-    const form = Object.assign(new EventTarget(), { querySelector: (selector) => (selector === 'input' ? input : status) });
-    globalThis.document = { getElementById: () => ({ querySelector: () => form }) };
-
-    const toasts = [];
-    const youtube = createYouTubeImport({ onError: assert.fail, toast: (text) => toasts.push(text) });
-    const submit = async () => {
-        form.dispatchEvent(new Event('submit'));
-        await settle();
-    };
-
-    youtube.reconcile([{ title: 'Uploaded' }]);
-    assert.deepEqual(toasts, []);
-
-    await submit();
-    await submit();
-    youtube.reconcile([{ title: 'Reef' }]);
-    assert.deepEqual(toasts, ['“Reef” is on the server.']);
-    assert.equal(status.hidden, false);
-
-    now = 16 * 60 * 1000;
-    youtube.reconcile([]);
-    assert.match(toasts[1], /not added/);
-    assert.equal(status.hidden, true);
 });
 
 test('store tells watchers only about changes they select', () => {

@@ -5,10 +5,9 @@ enum PanelEvent: Encodable, Sendable {
     case phones([PhoneSummary])
     case videos([Video])
     case downloadFinished(phoneID: UUID, result: CommandResult)
-    case importFinished(title: String?, reason: String?)
 
     private enum CodingKeys: String, CodingKey {
-        case type, phones, videos, phoneId, result, title, reason
+        case type, phones, videos, phoneId, result
     }
 
     func encode(to encoder: any Encoder) throws {
@@ -25,10 +24,6 @@ enum PanelEvent: Encodable, Sendable {
             try fields.encode("downloadFinished", forKey: .type)
             try fields.encode(phoneID, forKey: .phoneId)
             try fields.encode(result, forKey: .result)
-        case let .importFinished(title, reason):
-            try fields.encode("importFinished", forKey: .type)
-            try fields.encodeIfPresent(title, forKey: .title)
-            try fields.encodeIfPresent(reason, forKey: .reason)
         }
     }
 }
@@ -61,7 +56,7 @@ final class PanelHub: Sendable {
             switch event {
             case .phones: state.phones = event
             case .videos: state.videos = event
-            case .downloadFinished, .importFinished: break
+            case .downloadFinished: break
             }
 
             send(event, to: state.viewers.values)

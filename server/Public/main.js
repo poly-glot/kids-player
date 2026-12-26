@@ -1,7 +1,7 @@
 import { api } from './core/api.js';
 import { phoneFailure } from './core/failures.js';
 import { connectLive } from './core/live.js';
-import { initialState, videosAddedSince } from './core/state.js';
+import { initialState } from './core/state.js';
 import { createStore } from './core/store.js';
 import { toast } from './core/toast.js';
 import { createLibrary } from './features/library/library.js';
@@ -10,7 +10,6 @@ import { createCommands } from './features/phones/commands.js';
 import { createPhones } from './features/phones/phones.js';
 import { createSignIn } from './features/sign-in/sign-in.js';
 import { createUploads } from './features/uploads/uploads.js';
-import { createYouTubeImport } from './features/uploads/youtube.js';
 
 const store = createStore(initialState);
 const panel = document.getElementById('panel');
@@ -24,7 +23,6 @@ const downloadText = ({ reason, status }) => (status === 'ok' ? 'The phone has f
 
 const eventHandlers = {
     downloadFinished: ({ result }) => toast(downloadText(result)),
-    importFinished: (event) => youtube.finished(event),
     phones: ({ phones }) => store.set({ phones, statesReceivedAt: performance.now() }),
     videos: ({ videos }) => store.set({ videos }),
 };
@@ -36,12 +34,9 @@ const fetchSnapshot = async () => {
 };
 
 const showSnapshot = ({ phones, videos }) => {
-    const added = videosAddedSince(store.get().videos, videos);
-
     store.set({ isLive: true });
     eventHandlers.phones({ phones });
     eventHandlers.videos({ videos });
-    youtube.reconcile(added);
 };
 
 const stop = (session) => {
@@ -94,7 +89,6 @@ const runCommand = createCommands({ onError, store, toast });
 createNowPlaying({ runCommand, store });
 createLibrary({ onError, runCommand, store });
 createUploads({ onError, toast });
-const youtube = createYouTubeImport({ onError, toast });
 
 const boot = async () => {
     try {

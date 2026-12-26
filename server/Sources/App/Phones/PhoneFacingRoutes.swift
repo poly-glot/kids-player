@@ -29,9 +29,7 @@ struct PhoneFacingRoutes: RouteCollection {
             throw Abort(.notFound)
         }
 
-        let mediaType: HTTPMediaType = file.pathExtension == "jpg" ? .jpeg : .init(type: "video", subType: "mp4")
-
-        return try await request.fileio.asyncStreamFile(at: file.path, mediaType: mediaType)
+        return try await request.fileio.asyncStreamFile(at: file.path, mediaType: .init(type: "video", subType: "mp4"))
     }
 
     @Sendable private func connect(_ request: Request, _ socket: WebSocket) {
