@@ -26,6 +26,8 @@ extension RoutesBuilder {
         onUpgrade: @escaping @Sendable (Request, WebSocket) -> Void
     ) {
         get(path) { request in
+            guard request.headers.contains(name: .upgrade) else { throw Abort(.upgradeRequired) }
+
             let response = Response(status: .switchingProtocols)
             response.upgrader = BoundedSocket(maximumMessageBytes: maximumMessageBytes) { onUpgrade(request, $0) }
 

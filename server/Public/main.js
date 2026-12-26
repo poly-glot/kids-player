@@ -1,7 +1,7 @@
 import { api } from './core/api.js';
 import { phoneFailure } from './core/failures.js';
 import { connectLive } from './core/live.js';
-import { initialState } from './core/state.js';
+import { initialState, videosAddedSince } from './core/state.js';
 import { createStore } from './core/store.js';
 import { toast } from './core/toast.js';
 import { createLibrary } from './features/library/library.js';
@@ -27,6 +27,21 @@ const eventHandlers = {
     importFinished: (event) => youtube.finished(event),
     phones: ({ phones }) => store.set({ phones, statesReceivedAt: performance.now() }),
     videos: ({ videos }) => store.set({ videos }),
+};
+
+const fetchSnapshot = async () => {
+    const [phones, videos] = await Promise.all([api.phones(), api.videos()]);
+
+    return { phones, videos };
+};
+
+const showSnapshot = ({ phones, videos }) => {
+    const added = videosAddedSince(store.get().videos, videos);
+
+    store.set({ isLive: true });
+    eventHandlers.phones({ phones });
+    eventHandlers.videos({ videos });
+    youtube.reconcile(added);
 };
 
 const stop = (session) => {
@@ -64,12 +79,14 @@ const start = async () => {
     phones.showSignOut(session.usesPassword);
 
     disconnect = connectLive({
+        fetchSnapshot,
         onClosed: () => {
             store.set({ isLive: false, phones: [] });
             checkSession().catch(() => {});
         },
         onEvent: (event) => eventHandlers[event.type]?.(event),
         onOpen: () => store.set({ isLive: true }),
+        onSnapshot: showSnapshot,
     });
 };
 

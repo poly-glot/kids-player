@@ -2,7 +2,7 @@ import NIOConcurrencyHelpers
 import Vapor
 
 final class PanelSessions: Sendable {
-    private static let cookieName = "player-panel"
+    private static let cookieName = "__session"
     private static let lifetime = 30 * 24 * 3600
 
     private let usesSecureCookies: Bool
