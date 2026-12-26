@@ -1,6 +1,6 @@
 # Player
 
-An iPhone app that plays MP4 videos stored on the phone, and takes remote commands from a server on your local network.
+An iPhone app that plays MP4 videos stored on the phone, and takes remote commands from a server on your local network or on the web.
 
 ## Run the app
 
@@ -55,7 +55,7 @@ terraform apply
 
 Copy the `player_wif_provider` and `player_gcp_sa_email` outputs into this repository's `WIF_PROVIDER` and `GCP_SA_EMAIL` secrets. Every push to `main` that touches `server/` then builds the image and deploys it (`.github/workflows/deploy-server.yml`).
 
-On Cloud Run the control panel works once you sign in. The iPhone app cannot use it yet: the app only connects to addresses on your own network, and the phone routes refuse any other host name unless the request comes from a signed-in panel. Uploads from the panel are limited to 32 MB there. Signing in again is needed after the service has been idle, because sessions are kept in memory.
+On Cloud Run the control panel works once you sign in. The iPhone app connects too: enter the site's name, such as `player.junaid.guru`, and the control panel password. The app keeps the password in the iPhone's Keychain. It signs in through the site, then uses the service's own `run.app` address for videos and remote commands, because Firebase Hosting cannot carry WebSockets or long downloads. Uploads from the panel are limited to 32 MB there. Signing in again is needed after the service has been idle, because sessions are kept in memory.
 
 ### Downloading from YouTube
 
@@ -91,7 +91,7 @@ Only download videos you have the right to keep a copy of.
 
 Things to know:
 
-- Anyone on your network can watch the videos, because the phones do not sign in. Only the control panel is protected.
+- Anyone on your network can watch the videos, because phones do not sign in there. Only the control panel is protected. On a public host name, phones need the panel password.
 - The panel uses plain HTTP. To use it outside your home network, put it behind an HTTPS proxy.
 - Restarting the server signs everyone out of the panel.
 - New videos reach a phone when it syncs. Add them to a profile's playlist on the phone.
@@ -190,7 +190,7 @@ The server's `/info` and `/videos` routes and `/media/<file>.mp4` (with Range su
 
 - Remote commands work only while the app is open. iOS stops apps in the background, so the phone cannot be controlled when the app is closed or suspended.
 - The first time the app looks for the server on your network, iOS asks for local network permission. Allow it, or the app cannot find the server.
-- The phone and the server must be on the same network, and the server must not be blocked by a firewall on port 9330.
+- Unless the server has a public web address, the phone and the server must be on the same network, and the server must not be blocked by a firewall on port 9330.
 - The test server is for development. It has no authentication and should not be exposed beyond your own network.
-- The server address must be an IP address such as 192.168.1.20, or a `.local` name. The app refuses other names, such as `nas.lan`.
+- An IP address such as 192.168.1.20, a `.local` name or `localhost` is reached over plain HTTP, on port 9330 unless you enter another. Any other name, such as `player.junaid.guru` or `nas.lan`, is reached over HTTPS, on port 443 unless you enter another, and needs the panel password.
 - Keep the app open while videos download. Locking the phone can stop a sync; sync again to fetch what is missing.

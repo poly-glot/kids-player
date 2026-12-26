@@ -34,16 +34,19 @@ final class RemoteConnection {
 
     private(set) var status: Status = .offline
     private(set) var server: ServerAddress?
+    private(set) var signInFailure: SignInFailure?
 
     @ObservationIgnored let events: AsyncStream<Event>
 
+    @ObservationIgnored private let access: ServerAccess
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let timing: RemoteTiming
     @ObservationIgnored private let eventSink: AsyncStream<Event>.Continuation
     @ObservationIgnored private var link: Task<Void, Never>?
     @ObservationIgnored private var openSocket: URLSessionWebSocketTask?
 
-    init(defaults: UserDefaults, timing: RemoteTiming = RemoteTiming()) {
+    init(defaults: UserDefaults, access: ServerAccess = ServerAccess(), timing: RemoteTiming = RemoteTiming()) {
+        self.access = access
         self.defaults = defaults
         self.timing = timing
         (events, eventSink) = AsyncStream.makeStream()
@@ -89,29 +92,48 @@ final class RemoteConnection {
     }
 
     private func openLink(to server: ServerAddress) {
-        guard let url = server.remoteURL else { return }
-
+        signInFailure = nil
         status = .connecting
-        let socket = RemoteSocket(url: url, timing: timing)
 
-        link = Task { [weak self, timing] in
+        link = Task { [weak self, access, timing] in
             var failures = 0
 
             while !Task.isCancelled {
-                await socket.run(
-                    onOpen: { openSocket in
-                        failures = 0
-                        self?.didOpen(openSocket)
-                    },
-                    onText: { self?.receive($0) }
-                )
+                let refusal = await Self.signInFailure {
+                    try await access.perform(on: server) { route in
+                        guard let url = route.address.remoteURL else { return }
+
+                        try await RemoteSocket(request: route.request(for: url), timing: timing).run(
+                            onOpen: { openSocket in
+                                failures = 0
+                                self?.didOpen(openSocket)
+                            },
+                            onText: { self?.receive($0) }
+                        )
+                    }
+                }
 
                 guard !Task.isCancelled else { return }
+
+                if let refusal {
+                    self?.closeLink()
+                    self?.signInFailure = refusal
+                    return
+                }
 
                 self?.didLoseSocket()
                 try? await Task.sleep(for: timing.retryDelay(afterFailures: failures))
                 failures += 1
             }
+        }
+    }
+
+    private static func signInFailure(of work: () async throws -> Void) async -> SignInFailure? {
+        do {
+            try await work()
+            return nil
+        } catch {
+            return error as? SignInFailure
         }
     }
 

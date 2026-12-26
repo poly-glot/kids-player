@@ -1,16 +1,11 @@
 import Foundation
 
 nonisolated struct VideoServer {
-    let address: ServerAddress
+    let route: ServerRoute
     let session: URLSession
 
     func videos() async throws -> [Video] {
-        guard let url = address.videosURL else { throw URLError(.badURL) }
-
-        let request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-        let (data, response) = try await session.data(for: request, delegate: TransferDelegate(origin: url))
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
-
+        let data = try await route.data(from: route.address.videosURL, session: session)
         var seenIDs: Set<String> = []
 
         return try JSONDecoder().decode([ListEntry].self, from: data)
@@ -23,18 +18,18 @@ nonisolated struct VideoServer {
     }
 
     func download(_ video: Video, onProgress: @escaping @Sendable (Double) -> Void) async throws -> URL {
-        guard let base = address.videosURL,
+        guard let base = route.address.videosURL,
               let url = URL(string: video.url, relativeTo: base)?.absoluteURL,
               TransferDelegate.isAllowed(url, origin: base)
         else { throw URLError(.unsupportedURL) }
 
         let delegate = TransferDelegate(origin: base, expectedBytes: video.size, onProgress: onProgress)
-        let (temporary, response) = try await session.download(from: url, delegate: delegate)
-        let isComplete = (response as? HTTPURLResponse)?.statusCode == 200 && temporary.fileSize == video.size
+        let (temporary, response) = try await session.download(for: route.request(for: url), delegate: delegate)
+        let isComplete = response.httpStatus == 200 && temporary.fileSize == video.size
 
         guard isComplete else {
             try? FileManager.default.removeItem(at: temporary)
-            throw URLError(.badServerResponse)
+            throw response.failure
         }
 
         return temporary
@@ -57,7 +52,7 @@ nonisolated private struct ListEntry: Decodable {
     }
 }
 
-nonisolated private final class TransferDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+nonisolated final class TransferDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     private let origin: URL
     private let expectedBytes: Int64
     private let onProgress: (@Sendable (Double) -> Void)?
@@ -70,11 +65,12 @@ nonisolated private final class TransferDelegate: NSObject, URLSessionTaskDelega
     }
 
     static func isAllowed(_ url: URL, origin: URL) -> Bool {
-        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }
+        guard let scheme = url.scheme?.lowercased(), scheme == origin.scheme?.lowercased() else { return false }
 
-        let port = url.port ?? (scheme == "https" ? 443 : 80)
+        let defaultPort = scheme == "https" ? 443 : 80
 
-        return url.host()?.lowercased() == origin.host()?.lowercased() && port == origin.port
+        return url.host()?.lowercased() == origin.host()?.lowercased()
+            && (url.port ?? defaultPort) == (origin.port ?? defaultPort)
     }
 
     func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {

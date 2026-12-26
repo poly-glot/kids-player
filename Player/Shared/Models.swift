@@ -37,7 +37,10 @@ nonisolated struct Profile: Codable, Identifiable, Hashable, Sendable {
 }
 
 nonisolated struct ServerAddress: Codable, Hashable, Sendable {
+    static let suggestedHost = "player.junaid.guru"
     static let defaultPort = 9330
+    private static let httpPort = 80
+    private static let httpsPort = 443
     static let ports = 1...65_535
 
     let host: String
@@ -45,30 +48,52 @@ nonisolated struct ServerAddress: Codable, Hashable, Sendable {
 
     init?(host: String, port: Int) {
         let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard Self.isAddress(trimmed), Self.ports.contains(port) else { return nil }
+        let isPublic = Self.isPublicName(trimmed)
+        guard isPublic || Self.isLocal(trimmed), Self.ports.contains(port) else { return nil }
 
-        self.host = trimmed
+        self.host = isPublic ? trimmed.lowercased() : trimmed
         self.port = port
 
-        guard makeURL(scheme: "http", path: "/") != nil else { return nil }
+        guard infoURL != nil else { return nil }
     }
 
-    private static func isAddress(_ host: String) -> Bool {
+    static func defaultPort(for host: String) -> Int {
+        isPublicName(host.trimmingCharacters(in: .whitespacesAndNewlines)) ? httpsPort : defaultPort
+    }
+
+    private static func isLocal(_ host: String) -> Bool {
         if host.contains(":") { return !host.contains("%") && IPv6Address(host) != nil }
         if IPv4Address(host) != nil { return true }
 
-        return host.wholeMatch(of: #/([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+local/#.ignoresCase()) != nil
+        let name = host.lowercased()
+
+        return name == "localhost" || (name.hasSuffix(".local") && isDomainName(name))
     }
 
-    var infoURL: URL? { makeURL(scheme: "http", path: "/info") }
-    var videosURL: URL? { makeURL(scheme: "http", path: "/videos") }
-    var remoteURL: URL? { makeURL(scheme: "ws", path: "/remote") }
+    private static func isPublicName(_ host: String) -> Bool {
+        !isLocal(host) && isDomainName(host)
+    }
+
+    private static func isDomainName(_ host: String) -> Bool {
+        let name = #/([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]([a-z0-9-]*[a-z0-9])?/#.ignoresCase()
+
+        return host.wholeMatch(of: name) != nil
+    }
+
+    var isPublic: Bool { Self.isPublicName(host) }
+
+    var infoURL: URL? { makeURL(scheme: httpScheme, path: "/info") }
+    var remoteURL: URL? { makeURL(scheme: isPublic ? "wss" : "ws", path: "/remote") }
+    var sessionURL: URL? { makeURL(scheme: httpScheme, path: "/api/session") }
+    var videosURL: URL? { makeURL(scheme: httpScheme, path: "/videos") }
+
+    private var httpScheme: String { isPublic ? "https" : "http" }
 
     private func makeURL(scheme: String, path: String) -> URL? {
         var components = URLComponents()
         components.scheme = scheme
         components.encodedHost = host.contains(":") ? "[\(host)]" : host
-        components.port = port
+        components.port = port == (isPublic ? Self.httpsPort : Self.httpPort) ? nil : port
         components.path = path
 
         return components.url
@@ -80,6 +105,16 @@ nonisolated struct ServerInfo: Codable, Sendable {
 
     let app: String
     let name: String
+    var direct: String?
+
+    var directAddress: ServerAddress? {
+        guard let direct,
+              let address = ServerAddress(host: direct, port: ServerAddress.defaultPort(for: direct)),
+              address.isPublic
+        else { return nil }
+
+        return address
+    }
 }
 
 nonisolated struct DiscoveredServer: Identifiable, Hashable, Sendable {

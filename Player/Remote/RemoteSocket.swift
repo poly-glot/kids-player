@@ -13,19 +13,23 @@ nonisolated struct RemoteTiming: Sendable {
 struct RemoteSocket {
     private static let maximumMessageSize = 64 * 1024
 
-    let url: URL
+    let request: URLRequest
     let timing: RemoteTiming
 
-    func run(onOpen: (URLSessionWebSocketTask) -> Void, onText: (String) -> Void) async {
+    func run(onOpen: (URLSessionWebSocketTask) -> Void, onText: (String) -> Void) async throws {
         let opening = SocketOpening()
         let session = URLSession(configuration: .ephemeral, delegate: opening, delegateQueue: nil)
         defer { session.invalidateAndCancel() }
 
-        let socket = session.webSocketTask(with: url)
+        let socket = session.webSocketTask(with: request)
         socket.maximumMessageSize = Self.maximumMessageSize
         socket.resume()
 
-        guard await hasOpened(socket, opening), !Task.isCancelled else { return }
+        guard await hasOpened(socket, opening), !Task.isCancelled else {
+            if socket.response?.isSignedOut == true { throw SignedOut() }
+
+            return
+        }
 
         let keepAlive = Task { await keepAlive(socket) }
         defer { keepAlive.cancel() }
@@ -82,6 +86,15 @@ private nonisolated final class SocketOpening: NSObject, URLSessionWebSocketDele
 
     func urlSession(_ session: URLSession, webSocketTask: URLSessionWebSocketTask, didOpenWithProtocol protocol: String?) {
         continuation.yield()
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        task: URLSessionTask,
+        willPerformHTTPRedirection response: HTTPURLResponse,
+        newRequest request: URLRequest
+    ) async -> URLRequest? {
+        nil
     }
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: (any Error)?) {
