@@ -9,7 +9,7 @@ export const createPosition = ({ root, runCommand, store }) => {
     const seek = part(root, 'seek');
     const mirror = createMirror(part(root, 'mirror'));
     let isSeeking = false;
-    let isSending = false;
+    let pendingSeeks = 0;
 
     const playerState = () => selectedPhone(store.get())?.state ?? null;
 
@@ -49,14 +49,16 @@ export const createPosition = ({ root, runCommand, store }) => {
         if (playerState()) show(Number(seek.value));
     });
     seek.addEventListener('change', async () => {
-        isSending = true;
+        pendingSeeks += 1;
         await seekTo(Number(seek.value));
-        isSending = false;
-        isSeeking = false;
+        pendingSeeks -= 1;
+        isSeeking = pendingSeeks > 0;
     });
-    ['blur', 'pointercancel', 'pointerup'].forEach((name) => seek.addEventListener(name, () => setTimeout(() => {
-        isSeeking = isSending;
-    })));
+
+    const settle = () => setTimeout(() => {
+        isSeeking = pendingSeeks > 0;
+    });
+    ['blur', 'pointercancel', 'pointerup'].forEach((name) => seek.addEventListener(name, settle));
     setInterval(refresh, refreshInterval);
 
     return { setDuration, skip: (seconds) => seekTo(current() + seconds) };
