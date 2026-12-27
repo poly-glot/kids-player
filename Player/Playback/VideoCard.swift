@@ -3,6 +3,7 @@ import SwiftUI
 struct VideoCard: View {
     private static let cardWidth: CGFloat = 144
     private static let rowThumbnailWidth: CGFloat = 128
+    private static let stripThumbnailWidth: CGFloat = 180
 
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -14,14 +15,16 @@ struct VideoCard: View {
 
     private var isDownloaded: Bool { app.library.isDownloaded(video.id) }
     private var isRow: Bool { isVertical && !typeSize.isAccessibilitySize }
+    private var progress: Double? { app.library.downloadProgress[video.id] }
 
     private var status: String {
-        PlaybackText.status(
-            of: video,
-            isCurrent: isCurrent,
-            isDownloaded: isDownloaded,
-            progress: app.library.downloadProgress[video.id]
-        )
+        PlaybackText.status(of: video, isCurrent: isCurrent, isDownloaded: isDownloaded, progress: progress)
+    }
+
+    private var thumbnailWidth: CGFloat {
+        guard isVertical else { return Self.stripThumbnailWidth }
+
+        return isRow ? Self.rowThumbnailWidth : Self.cardWidth
     }
 
     var body: some View {
@@ -32,12 +35,11 @@ struct VideoCard: View {
 
         Button(action: action) {
             layout {
-                VideoThumbnail(video: video, isDownloaded: isDownloaded, isCurrent: isCurrent)
-                    .frame(width: isRow ? Self.rowThumbnailWidth : Self.cardWidth)
+                VideoThumbnail(video: video, isDownloaded: isDownloaded, isCurrent: isCurrent, progress: isVertical ? nil : progress)
+                    .frame(width: thumbnailWidth)
 
-                details
+                if isVertical { details }
             }
-            .frame(width: isVertical ? nil : Self.cardWidth, alignment: .leading)
             .frame(maxWidth: isVertical ? .infinity : nil, alignment: .leading)
             .contentShape(.rect)
         }
@@ -71,6 +73,7 @@ private struct VideoThumbnail: View {
     let video: Video
     let isDownloaded: Bool
     let isCurrent: Bool
+    let progress: Double?
 
     @State private var image: UIImage?
 
@@ -79,6 +82,7 @@ private struct VideoThumbnail: View {
             .aspectRatio(16 / 9, contentMode: .fit)
             .overlay { picture }
             .overlay(alignment: .bottomTrailing) { durationBadge }
+            .overlay(alignment: .bottom) { downloadBar }
             .clipShape(.rect(cornerRadius: 10))
             .overlay {
                 RoundedRectangle(cornerRadius: 10)
@@ -96,6 +100,12 @@ private struct VideoThumbnail: View {
             Image(systemName: isDownloaded ? "film" : "arrow.down.circle")
                 .font(.title2)
                 .foregroundStyle(.white.opacity(0.75))
+        }
+    }
+
+    @ViewBuilder private var downloadBar: some View {
+        if let progress {
+            ProgressView(value: progress)
         }
     }
 
@@ -138,7 +148,9 @@ private struct CardPreview: View {
 
 #Preview("Current, column", traits: .sizeThatFitsLayout) { CardPreview(isCurrent: true, isVertical: false) }
 
-#Preview("Long title, not downloaded, column", traits: .sizeThatFitsLayout) { CardPreview(index: 2, isVertical: false) }
-
 #Preview("Downloading", traits: .sizeThatFitsLayout) { CardPreview(index: 2, prepare: { $0.showSync() }) }
+
+#Preview("Downloading, column", traits: .sizeThatFitsLayout) {
+    CardPreview(index: 2, isVertical: false, prepare: { $0.showSync() })
+}
 #endif
