@@ -15,14 +15,6 @@ struct Bucket {
         }
     }
 
-    private struct Object: Content {
-        let name: String
-    }
-
-    private struct Unsigned: Content {
-        let payload: String
-    }
-
     private struct Signed: Content {
         let signedBlob: String
     }
@@ -42,7 +34,7 @@ struct Bucket {
 
         let sessions = URI(string: "https://\(Self.host)/upload/storage/v1/b/\(name)/o?uploadType=resumable")
         let session = try await request.client.post(sessions, headers: headers) {
-            try $0.content.encode(Object(name: object))
+            try $0.content.encode(["name": object])
         }
 
         guard session.status == .ok, let url = session.headers.first(name: .location) else {
@@ -83,7 +75,7 @@ struct Bucket {
 
         let signing = URI(string: "https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/\(account.email):signBlob")
         let response = try await request.client.post(signing, headers: headers) {
-            try $0.content.encode(Unsigned(payload: Data(link.textToSign.utf8).base64EncodedString()))
+            try $0.content.encode(["payload": Data(link.textToSign.utf8).base64EncodedString()])
         }
 
         guard response.status == .ok, let signature = Data(base64Encoded: try response.content.decode(Signed.self).signedBlob) else {
@@ -132,12 +124,7 @@ struct SignedLink {
     }
 
     private var stamp: String {
-        let format = DateFormatter()
-        format.dateFormat = "yyyyMMdd'T'HHmmss'Z'"
-        format.locale = Locale(identifier: "en_US_POSIX")
-        format.timeZone = TimeZone(identifier: "UTC")
-
-        return format.string(from: date)
+        date.formatted(Date.ISO8601FormatStyle(dateSeparator: .omitted, timeSeparator: .omitted))
     }
 
     private var scope: String { "\(stamp.prefix(8))/auto/storage/goog4_request" }
@@ -153,8 +140,4 @@ struct SignedLink {
         .map { "\($0)=\($1.addingPercentEncoding(withAllowedCharacters: Self.unreserved) ?? $1)" }
         .joined(separator: "&")
     }
-}
-
-private extension Sequence where Element == UInt8 {
-    var hex: String { map { String(format: "%02x", $0) }.joined() }
 }

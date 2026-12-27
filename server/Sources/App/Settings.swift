@@ -36,19 +36,10 @@ public struct Settings: Sendable {
 
     private static func number(_ name: String, in range: ClosedRange<Int>) throws -> Int? {
         guard let text = Environment.get(name) else { return nil }
-        guard let value = Int(text), range.contains(value) else { throw SettingsError.invalidNumber(name, range) }
+        guard let value = Int(text), range.contains(value) else {
+            throw Abort(.internalServerError, reason: "\(name) must be a number from \(range.lowerBound) to \(range.upperBound).")
+        }
 
         return value
-    }
-}
-
-enum SettingsError: Error, CustomStringConvertible {
-    case invalidNumber(String, ClosedRange<Int>)
-
-    var description: String {
-        switch self {
-        case let .invalidNumber(name, range):
-            "\(name) must be a number from \(range.lowerBound) to \(range.upperBound)."
-        }
     }
 }

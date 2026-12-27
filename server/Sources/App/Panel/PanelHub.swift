@@ -1,30 +1,23 @@
 import NIOConcurrencyHelpers
 import Vapor
 
-enum PanelEvent: Encodable, Sendable {
-    case phones([PhoneSummary])
-    case videos([Video])
-    case downloadFinished(phoneID: UUID, result: CommandResult)
+struct PanelEvent: Encodable, Sendable {
+    let type: String
+    var phones: [PhoneSummary]?
+    var videos: [Video]?
+    var phoneId: UUID?
+    var result: CommandResult?
 
-    private enum CodingKeys: String, CodingKey {
-        case type, phones, videos, phoneId, result
+    static func phones(_ phones: [PhoneSummary]) -> PanelEvent {
+        PanelEvent(type: "phones", phones: phones)
     }
 
-    func encode(to encoder: any Encoder) throws {
-        var fields = encoder.container(keyedBy: CodingKeys.self)
+    static func videos(_ videos: [Video]) -> PanelEvent {
+        PanelEvent(type: "videos", videos: videos)
+    }
 
-        switch self {
-        case let .phones(phones):
-            try fields.encode("phones", forKey: .type)
-            try fields.encode(phones, forKey: .phones)
-        case let .videos(videos):
-            try fields.encode("videos", forKey: .type)
-            try fields.encode(videos, forKey: .videos)
-        case let .downloadFinished(phoneID, result):
-            try fields.encode("downloadFinished", forKey: .type)
-            try fields.encode(phoneID, forKey: .phoneId)
-            try fields.encode(result, forKey: .result)
-        }
+    static func downloadFinished(phoneID: UUID, result: CommandResult) -> PanelEvent {
+        PanelEvent(type: "downloadFinished", phoneId: phoneID, result: result)
     }
 }
 
@@ -53,11 +46,8 @@ final class PanelHub: Sendable {
 
     func send(_ event: PanelEvent) {
         state.withLockedValue { state in
-            switch event {
-            case .phones: state.phones = event
-            case .videos: state.videos = event
-            case .downloadFinished: break
-            }
+            if event.phones != nil { state.phones = event }
+            if event.videos != nil { state.videos = event }
 
             send(event, to: state.viewers.values)
         }
