@@ -167,6 +167,16 @@ struct RemoteMessagesTests {
         #expect(TransferDelegate.isAllowed(try #require(URL(string: url)), origin: try #require(URL(string: origin))) == isAllowed)
     }
 
+    @Test func bucketLinksCarryNoSession() throws {
+        let address = try #require(ServerAddress(host: "player-1.a.run.app", port: 443))
+        let server = VideoServer(route: ServerRoute(address: address, token: "secret"), session: .shared)
+        let video = { Video(id: "a", title: "a", duration: 1, size: 1, url: $0) }
+
+        #expect(try server.request(for: video("/media/a.mp4")).value(forHTTPHeaderField: "Cookie") != nil)
+        #expect(try server.request(for: video("https://storage.googleapis.com/b/a.mp4")).value(forHTTPHeaderField: "Cookie") == nil)
+        #expect(throws: URLError.self) { try server.request(for: video("http://storage.googleapis.com/b/a.mp4")) }
+    }
+
     @Test func filenameNeverLeavesItsFolder() {
         let video = Video(id: "../../etc/passwd", title: "", duration: 1, size: 1, url: "/x")
 

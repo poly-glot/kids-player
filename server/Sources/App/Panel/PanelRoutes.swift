@@ -30,6 +30,7 @@ struct PanelRoutes: RouteCollection {
     }
 
     let settings: Settings
+    let bucket: Bucket?
     let sessions: PanelSessions
     let library: VideoLibrary
     let phones: PhoneRegistry
@@ -43,7 +44,7 @@ struct PanelRoutes: RouteCollection {
     private var access: PanelAccess { PanelAccess(password: settings.password, sessions: sessions) }
 
     private var uploads: VideoUpload {
-        VideoUpload(library: library, maximumBytes: settings.maximumUploadBytes, bucket: settings.uploadBucket)
+        VideoUpload(library: library, maximumBytes: settings.maximumUploadBytes, bucket: bucket)
     }
 
     func boot(routes: any RoutesBuilder) throws {
@@ -59,6 +60,7 @@ struct PanelRoutes: RouteCollection {
         panel.post("videos", use: addVideo)
         panel.post("uploads", use: startUpload)
         panel.on(.PUT, "uploads", ":id", body: .stream, use: receiveUpload)
+        panel.get("videos", ":id", "preview", use: preview)
         panel.patch("videos", ":id", use: rename)
         panel.delete("videos", ":id", use: delete)
         panel.get("phones", use: currentPhones)
@@ -112,6 +114,19 @@ struct PanelRoutes: RouteCollection {
         let video = try await uploads.finish(new.upload, title: new.title, on: request)
 
         return try await video.encodeResponse(status: .created, for: request)
+    }
+
+    @Sendable private func preview(_ request: Request) async throws -> Response {
+        let filename = try "\(request.parameters.require("id")).mp4"
+        guard let file = await library.file(named: filename) else { throw Abort(.notFound) }
+
+        guard let bucket else {
+            return try await request.fileio.asyncStreamFile(at: file.path, mediaType: .init(type: "video", subType: "mp4"))
+        }
+
+        let url = try await bucket.downloadURL(for: "\(VideoLibrary.mediaFolder)/\(filename)", on: request)
+
+        return request.redirect(to: url)
     }
 
     @Sendable private func rename(_ request: Request) async throws -> Video {

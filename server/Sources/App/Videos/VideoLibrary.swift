@@ -1,6 +1,7 @@
 import Vapor
 
 actor VideoLibrary {
+    static let mediaFolder = "media"
     static let uploadsFolder = "uploads"
 
     private var videos: [Video]
@@ -15,7 +16,7 @@ actor VideoLibrary {
     init(directory: URL, publish: @escaping @Sendable (PanelEvent) -> Void) throws {
         self.publish = publish
         indexURL = directory.appendingPathComponent("videos.json")
-        mediaDirectory = directory.appendingPathComponent("media", isDirectory: true)
+        mediaDirectory = directory.appendingPathComponent(Self.mediaFolder, isDirectory: true)
         uploadsDirectory = directory.appendingPathComponent(Self.uploadsFolder, isDirectory: true)
 
         let files = FileManager.default

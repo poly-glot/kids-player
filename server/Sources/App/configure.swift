@@ -12,6 +12,7 @@ public func configure(_ app: Application, settings: Settings) async throws {
     let sockets = OpenSockets()
     let phones = PhoneRegistry(replyTimeout: settings.phoneReplyTimeout, publish: panels.send)
     let sessions = PanelSessions(usesSecureCookies: settings.usesSecureCookies)
+    let bucket = settings.bucket.map(Bucket.init)
 
     app.middleware = Middlewares()
     app.middleware.use(SecurityHeaders())
@@ -25,6 +26,7 @@ public func configure(_ app: Application, settings: Settings) async throws {
 
     try app.register(collection: PhoneFacingRoutes(
         serverName: settings.serverName,
+        bucket: bucket,
         library: library,
         phones: phones,
         sessions: sessions,
@@ -32,6 +34,7 @@ public func configure(_ app: Application, settings: Settings) async throws {
     ))
     try app.register(collection: PanelRoutes(
         settings: settings,
+        bucket: bucket,
         sessions: sessions,
         library: library,
         phones: phones,

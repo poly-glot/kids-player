@@ -20,11 +20,16 @@ nonisolated struct VideoServer {
 
     func request(for video: Video) throws -> URLRequest {
         guard let base = route.address.videosURL,
-            let url = URL(string: video.url, relativeTo: base)?.absoluteURL,
-            TransferDelegate.isAllowed(url, origin: base)
+            let url = URL(string: video.url, relativeTo: base)?.absoluteURL
         else { throw URLError(.unsupportedURL) }
 
-        return route.request(for: url)
+        if TransferDelegate.isAllowed(url, origin: base) { return route.request(for: url) }
+        guard url.scheme?.lowercased() == "https" else { throw URLError(.unsupportedURL) }
+
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.httpShouldHandleCookies = false
+
+        return request
     }
 }
 

@@ -36,11 +36,11 @@ struct PhoneVideo: Content {
     let size: Int64
     let url: String
 
-    init(_ video: Video) {
+    init(_ video: Video, url: String) {
         id = video.id
         title = video.title
         duration = video.duration
         size = video.size
-        url = "/media/\(video.filename)"
+        self.url = url
     }
 }

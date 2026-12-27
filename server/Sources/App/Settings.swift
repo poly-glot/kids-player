@@ -8,7 +8,7 @@ public struct Settings: Sendable {
     public var password: String?
     public var usesSecureCookies = false
     public var maximumUploadBytes: Int64 = 4 * 1024 * 1024 * 1024
-    public var uploadBucket: String?
+    public var bucket: String?
     public var phoneReplyTimeout: Duration = .seconds(5)
     public var phonePollInterval: Duration = .seconds(1)
 
@@ -25,7 +25,7 @@ public struct Settings: Sendable {
         settings.port = try number("PORT", in: 1...65_535) ?? settings.port
         settings.password = Environment.get("PANEL_PASSWORD").flatMap { $0.isEmpty ? nil : $0 }
         settings.usesSecureCookies = Environment.get("SECURE_COOKIES") == "true"
-        settings.uploadBucket = Environment.get("UPLOAD_BUCKET").flatMap { $0.isEmpty ? nil : $0 }
+        settings.bucket = Environment.get("UPLOAD_BUCKET").flatMap { $0.isEmpty ? nil : $0 }
 
         if let megabytes = try number("MAX_UPLOAD_MB", in: 1...1_000_000) {
             settings.maximumUploadBytes = Int64(megabytes) * 1024 * 1024

@@ -8,7 +8,7 @@ struct VideoUpload {
 
     let library: VideoLibrary
     let maximumBytes: Int64
-    let bucket: String?
+    let bucket: Bucket?
 
     func start(size: Int64, on request: Request) async throws -> Ticket {
         guard size <= maximumBytes else { throw tooLarge }
@@ -17,7 +17,7 @@ struct VideoUpload {
         guard let bucket else { return Ticket(id: id, url: "/api/uploads/\(id.uuidString)") }
 
         let name = "\(VideoLibrary.uploadsFolder)/\(id.uuidString)"
-        let url = try await BucketUpload(bucket: bucket).makeURL(for: name, size: size, on: request)
+        let url = try await bucket.uploadURL(for: name, size: size, on: request)
 
         return Ticket(id: id, url: url)
     }

@@ -20,7 +20,7 @@ export const createVideoRow = (video, actions) => {
     const thumbnail = element.querySelector('video');
     let current = video;
 
-    thumbnail.dataset.source = `/media/${encodeURIComponent(video.id)}.mp4#t=1`;
+    thumbnail.dataset.source = `/api/videos/${encodeURIComponent(video.id)}/preview#t=1`;
     thumbnailLoader.observe(thumbnail);
 
     element.addEventListener('click', ({ target }) => {

@@ -9,7 +9,7 @@ export const createMirror = (video) => {
             video.hidden = videoId === null;
 
             if (videoId === null) video.removeAttribute('src');
-            else video.src = `/media/${encodeURIComponent(videoId)}.mp4`;
+            else video.src = `/api/videos/${encodeURIComponent(videoId)}/preview`;
 
             video.load();
         }

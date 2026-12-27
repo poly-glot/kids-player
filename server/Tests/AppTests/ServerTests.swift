@@ -88,6 +88,10 @@ struct ServerTests {
             #expect(media.headers.contentType?.serialize() == "video/mp4")
             #expect(media.body.map { Data(buffer: $0) } == file)
 
+            let preview = try await call(app, .GET, "/api/videos/\(video.id)/preview")
+            #expect(preview.body.map { Data(buffer: $0) } == file)
+            try await expect(.notFound, from: call(app, .GET, "/api/videos/missing/preview"))
+
             let part = try await call(app, .GET, listed[0].url, headers: ["Range": "bytes=4-7"])
             #expect(part.status == .partialContent)
             #expect(part.body.map { String(buffer: $0) } == "ftyp")

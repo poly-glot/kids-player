@@ -10,6 +10,7 @@ struct PhoneFacingRoutes: RouteCollection {
     private static let maximumMessageBytes = 1_048_576
 
     let serverName: String
+    let bucket: Bucket?
     let library: VideoLibrary
     let phones: PhoneRegistry
     let sessions: PanelSessions
@@ -21,7 +22,7 @@ struct PhoneFacingRoutes: RouteCollection {
         local.get("info") { request in
             ServerInfo(app: "player-server", name: serverName, direct: Self.directHost(of: request))
         }
-        local.get("videos") { _ in await library.all.map(PhoneVideo.init) }
+        local.get("videos", use: videos)
         local.get("media", ":file", use: media)
         local.grouped(SameOriginOnly())
             .boundedSocket("remote", maximumMessageBytes: Self.maximumMessageBytes, onUpgrade: connect)
@@ -34,6 +35,16 @@ struct PhoneFacingRoutes: RouteCollection {
         else { return nil }
 
         return host
+    }
+
+    @Sendable private func videos(_ request: Request) async throws -> [PhoneVideo] {
+        let videos = await library.all
+        guard let bucket else { return videos.map { PhoneVideo($0, url: "/\(VideoLibrary.mediaFolder)/\($0.filename)") } }
+
+        let objects = videos.map { "\(VideoLibrary.mediaFolder)/\($0.filename)" }
+        let urls = try await bucket.downloadURLs(for: objects, on: request)
+
+        return zip(videos, urls).map { PhoneVideo($0, url: $1) }
     }
 
     @Sendable private func media(_ request: Request) async throws -> Response {
