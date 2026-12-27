@@ -45,6 +45,7 @@ struct PlayerView: View {
                 .frame(width: layout.size.width, height: layout.size.height)
                 .coordinateSpace(.named(PlayerLayout.space))
                 .ignoresSafeArea()
+                .defersSystemGestures(on: layout.isPortrait ? [] : .bottom)
         }
         .ignoresSafeArea(.keyboard)
         .background(.black)
@@ -54,7 +55,6 @@ struct PlayerView: View {
 
             announce(PlaybackText.failure)
         }
-        .defersSystemGestures(on: .bottom)
         .persistentSystemOverlays(visibility.isVisible ? .automatic : .hidden)
         .sheet(item: $sheet, onDismiss: wake) { sheet in
             Group {
