@@ -18,6 +18,7 @@ struct PlayerView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlRunning
     @Environment(\.accessibilityVoiceOverEnabled) private var isVoiceOverRunning
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var interactions = 0
     @State private var isAwake = true
@@ -72,7 +73,7 @@ struct PlayerView: View {
         let videoFrame = layout.videoFrame(stage: stage)
 
         return ZStack {
-            VideoSurface(player: app.playback.player)
+            VideoSurface(player: scenePhase == .background ? nil : app.playback.player)
                 .frame(width: videoFrame.width, height: videoFrame.height)
                 .position(x: videoFrame.midX, y: videoFrame.midY)
                 .accessibilityHidden(true)
