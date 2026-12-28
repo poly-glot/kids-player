@@ -28,7 +28,9 @@ You need Xcode, an iPhone with iOS 17 or later, and a public HTTPS address for y
    Open `http://localhost:9330` on that computer and upload a video or two.
 
 2. **Build the app.** Open `Player.xcodeproj` in Xcode, choose your team under Signing & Capabilities, and press Run with your iPhone selected.
-3. **Connect.** In the app, tap **Offline**, enter the address and the panel password, then tap **Sync video list**. Add the videos to a profile in **Profiles**, which you open by tapping the profile name.
+3. **Connect.** In the app, double-tap **Offline**, enter the address and the panel password, then tap **Sync video list**. Add the videos to a profile in **Profiles**, which you open by double-tapping the profile name.
+
+The profile name and **Offline** at the top of the screen need a double tap, so a child does not open them by accident. During playback the controls stay on screen for 30 seconds.
 
 ## Run the server
 
@@ -39,7 +41,7 @@ cd server
 PANEL_PASSWORD='choose-one' swift run -c release PlayerServer serve --env production
 ```
 
-Open `http://localhost:9330` for the panel. The app itself connects only to a server with a public HTTPS address: in the app, tap **Offline** and enter that address and the panel password.
+Open `http://localhost:9330` for the panel. The app itself connects only to a server with a public HTTPS address: in the app, double-tap **Offline** and enter that address and the panel password.
 
 Without `PANEL_PASSWORD` the panel only opens on the computer the server runs on. Phones can still connect.
 

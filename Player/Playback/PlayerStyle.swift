@@ -22,6 +22,18 @@ struct OverlayButtonStyle: ButtonStyle {
     }
 }
 
+struct DoubleTapOverlayButtonStyle: PrimitiveButtonStyle {
+    let onSingleTap: () -> Void
+
+    func makeBody(configuration: Configuration) -> some View {
+        Button(action: onSingleTap) {
+            configuration.label
+        }
+        .buttonStyle(OverlayButtonStyle())
+        .simultaneousGesture(TapGesture(count: 2).onEnded { configuration.trigger() })
+    }
+}
+
 struct PlainOverlayButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label

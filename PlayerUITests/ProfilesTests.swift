@@ -3,7 +3,7 @@ import XCTest
 final class ProfilesTests: PlayerUITestCase {
     func testProfileCanBeAddedRenamedSwitchedAndDeleted() {
         launch()
-        tap(app.buttons["Profile, Kids"])
+        doubleTap(app.buttons["Profile, Kids"])
 
         tap(app.buttons["Add profile"])
         save(name: "Guests")

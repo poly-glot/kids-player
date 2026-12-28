@@ -4,6 +4,7 @@ struct PlayerHeader: View {
     @Environment(AppModel.self) private var app
 
     let layout: PlayerLayout
+    let onInteraction: () -> Void
     let openProfiles: () -> Void
     let openServer: () -> Void
 
@@ -76,7 +77,7 @@ struct PlayerHeader: View {
             .padding(.leading, 8)
             .padding(.trailing, 14)
         }
-        .buttonStyle(OverlayButtonStyle())
+        .buttonStyle(DoubleTapOverlayButtonStyle(onSingleTap: onInteraction))
         .accessibilityLabel("Profile, \(name)")
         .accessibilityInputLabels([String(localized: "Profile"), name])
     }
@@ -90,7 +91,7 @@ struct PlayerHeader: View {
                 .lineLimit(1)
                 .padding(.horizontal, 14)
         }
-        .buttonStyle(OverlayButtonStyle())
+        .buttonStyle(DoubleTapOverlayButtonStyle(onSingleTap: onInteraction))
         .accessibilityLabel("Server, \(status.title)")
         .accessibilityInputLabels([String(localized: "Server"), status.title])
     }
@@ -114,7 +115,7 @@ private struct HeaderPreview: View {
     var body: some View {
         PreviewApp(library, prepare: prepare) { _ in
             PreviewLayout { layout in
-                PlayerHeader(layout: layout, openProfiles: {}, openServer: {})
+                PlayerHeader(layout: layout, onInteraction: {}, openProfiles: {}, openServer: {})
                     .padding(.horizontal, layout.margin)
                     .padding(.top, layout.insets.top + 8)
                     .frame(maxHeight: .infinity, alignment: .top)

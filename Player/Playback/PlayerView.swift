@@ -13,7 +13,7 @@ struct PlayerView: View {
         let neverFades: Bool
     }
 
-    private static let fadeDelay = Duration.seconds(3)
+    private static let fadeDelay = Duration.seconds(30)
 
     @Environment(AppModel.self) private var app
     @Environment(\.accessibilitySwitchControlEnabled) private var isSwitchControlRunning

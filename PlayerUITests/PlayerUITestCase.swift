@@ -49,6 +49,11 @@ class PlayerUITestCase: XCTestCase {
         element.tap()
     }
 
+    func doubleTap(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        expect(element, file: file, line: line)
+        element.doubleTap()
+    }
+
     func reveal(_ element: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
         var swipes = 0
 
@@ -73,7 +78,7 @@ class PlayerUITestCase: XCTestCase {
     }
 
     func signIn(password: String) throws {
-        tap(app.buttons["Server, Offline"])
+        doubleTap(app.buttons["Server, Offline"])
         replaceText(of: app.textFields["Address"], with: try ownerServer())
 
         focus(app.secureTextFields["Password"])
@@ -91,7 +96,7 @@ class PlayerUITestCase: XCTestCase {
 
     func syncSampleClips() throws {
         try connect()
-        tap(app.buttons["Server, Connected"])
+        doubleTap(app.buttons["Server, Connected"])
 
         let sync = app.buttons["Sync video list"]
         reveal(sync)
@@ -104,7 +109,7 @@ class PlayerUITestCase: XCTestCase {
     }
 
     func addToPlaylist(_ titles: [String]) {
-        tap(app.buttons["Profile, Kids"])
+        doubleTap(app.buttons["Profile, Kids"])
 
         for title in titles {
             let add = app.buttons["Add \(title)"]

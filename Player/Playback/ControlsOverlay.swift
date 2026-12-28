@@ -15,10 +15,15 @@ struct ControlsOverlay: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PlayerHeader(layout: layout, openProfiles: { act(openProfiles) }, openServer: { act(openServer) })
-                .padding(.horizontal, layout.margin)
-                .padding(.top, layout.insets.top + 8)
-                .frame(minHeight: layout.isPortrait && hasVideo ? layout.portraitVideoTop : nil, alignment: .top)
+            PlayerHeader(
+                layout: layout,
+                onInteraction: onInteraction,
+                openProfiles: { act(openProfiles) },
+                openServer: { act(openServer) }
+            )
+            .padding(.horizontal, layout.margin)
+            .padding(.top, layout.insets.top + 8)
+            .frame(minHeight: layout.isPortrait && hasVideo ? layout.portraitVideoTop : nil, alignment: .top)
 
             if hasVideo {
                 videoStage
