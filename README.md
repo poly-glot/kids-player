@@ -2,6 +2,10 @@
 
 kids-player is a video player for children on an iPhone. A parent puts MP4 files on their own server, the phone downloads them and plays them offline, and each child can have a profile with its own playlist. The parent can control what's playing from a web control panel.
 
+In this demo the iPhone app is on the left and the control panel is on the right. The panel drives the phone: you can watch it upload a video, send it to the phone, play it, skip through it and switch profile.
+
+![Demo of kids-player: an iPhone on the left follows what is clicked in the web control panel on the right](docs/demo.gif)
+
 ## What it does
 
 - Plays videos saved on the iPhone, so they work without a connection once downloaded.
