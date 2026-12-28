@@ -18,6 +18,8 @@ esac
 if [ "$mode" = ui ]; then
     [ -n "${PLAYER_PASSWORD:-}" ] || fail "UI tests failed: PLAYER_PASSWORD is not set"
     export TEST_RUNNER_PLAYER_PASSWORD="$PLAYER_PASSWORD"
+    [ -n "${PLAYER_SERVER:-}" ] || fail "UI tests failed: PLAYER_SERVER is not set"
+    export TEST_RUNNER_PLAYER_SERVER="$PLAYER_SERVER"
 fi
 
 cd "$(dirname "$0")/.."

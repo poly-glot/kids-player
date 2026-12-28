@@ -1,9 +1,9 @@
 import XCTest
 
 final class ConnectionTests: PlayerUITestCase {
-    func testWrongPasswordShowsSignInFailure() {
+    func testWrongPasswordShowsSignInFailure() throws {
         launch()
-        signIn(password: "definitely-not-the-password")
+        try signIn(password: "definitely-not-the-password")
 
         expect(app.staticTexts["The password is wrong. Type it again and connect."], timeout: Self.networkTimeout)
 

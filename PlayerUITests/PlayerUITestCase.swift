@@ -2,7 +2,6 @@ import XCTest
 
 @MainActor
 class PlayerUITestCase: XCTestCase {
-    static let server = "player.junaid.guru"
     static let dunes = "Sample Dunes"
     static let summit = "Sample Summit"
 
@@ -24,6 +23,13 @@ class PlayerUITestCase: XCTestCase {
         try XCTSkipIf(password.isEmpty, "PLAYER_PASSWORD is not set")
 
         return password
+    }
+
+    func ownerServer() throws -> String {
+        let server = ProcessInfo.processInfo.environment["PLAYER_SERVER"] ?? ""
+        try XCTSkipIf(server.isEmpty, "PLAYER_SERVER is not set")
+
+        return server
     }
 
     func text(containing fragment: String) -> XCUIElement {
@@ -66,9 +72,9 @@ class PlayerUITestCase: XCTestCase {
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count) + text)
     }
 
-    func signIn(password: String) {
+    func signIn(password: String) throws {
         tap(app.buttons["Server, Offline"])
-        replaceText(of: app.textFields["Address"], with: Self.server)
+        replaceText(of: app.textFields["Address"], with: try ownerServer())
 
         focus(app.secureTextFields["Password"])
         app.secureTextFields["Password"].typeText(password)
@@ -77,7 +83,7 @@ class PlayerUITestCase: XCTestCase {
     }
 
     func connect() throws {
-        signIn(password: try ownerPassword())
+        try signIn(password: try ownerPassword())
         tap(app.buttons["Done"])
 
         expect(app.buttons["Server, Connected"], timeout: Self.networkTimeout)

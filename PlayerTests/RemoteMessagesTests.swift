@@ -102,7 +102,7 @@ struct RemoteMessagesTests {
 
     @Test(arguments: [0, -1, 65_536, 70_000])
     func addressRefusesPortsOutOfRange(port: Int) {
-        #expect(ServerAddress(host: "player.junaid.guru", port: port) == nil)
+        #expect(ServerAddress(host: "player.example.com", port: port) == nil)
     }
 
     @Test(arguments: ["192.168.1.2", "fe80::1", "Studio-Mac.local", "::1"])
@@ -129,20 +129,20 @@ struct RemoteMessagesTests {
     }
 
     @Test func publicNamesUseHTTPSAndLeaveOutTheUsualPort() {
-        let host = " Player.Junaid.guru "
+        let host = " Player.Example.com "
         let address = ServerAddress(host: host, port: ServerAddress.defaultPort(for: host))
 
         #expect(address?.isPublic == true)
-        #expect(address?.sessionURL?.absoluteString == "https://player.junaid.guru/api/session")
-        #expect(address?.videosURL?.absoluteString == "https://player.junaid.guru/videos")
-        #expect(address?.remoteURL?.absoluteString == "wss://player.junaid.guru/remote")
+        #expect(address?.sessionURL?.absoluteString == "https://player.example.com/api/session")
+        #expect(address?.videosURL?.absoluteString == "https://player.example.com/videos")
+        #expect(address?.remoteURL?.absoluteString == "wss://player.example.com/remote")
         #expect(ServerAddress(host: "nas.lan", port: 8443)?.infoURL?.absoluteString == "https://nas.lan:8443/info")
     }
 
     @Test func addressSavedByAnOlderVersionStillOpens() throws {
-        let saved = Data(#"{"host":"player.junaid.guru","port":443}"#.utf8)
+        let saved = Data(#"{"host":"player.example.com","port":443}"#.utf8)
 
-        #expect(try JSONDecoder().decode(ServerAddress.self, from: saved) == ServerAddress(host: "player.junaid.guru", port: 443))
+        #expect(try JSONDecoder().decode(ServerAddress.self, from: saved) == ServerAddress(host: "player.example.com", port: 443))
     }
 
     @Test(

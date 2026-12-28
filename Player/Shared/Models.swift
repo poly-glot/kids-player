@@ -36,7 +36,7 @@ nonisolated struct Profile: Codable, Identifiable, Hashable, Sendable {
 }
 
 nonisolated struct ServerAddress: Codable, Hashable, Sendable {
-    static let suggestedHost = "player.junaid.guru"
+    static let suggestedHost = "player.example.com"
     static let defaultPort = 9330
     private static let httpPort = 80
     private static let httpsPort = 443
