@@ -3,13 +3,14 @@ concurrency:
   group: deploy-server
 
 env:
-  AR_REPO: ${{ vars.AR_REPO || 'firebase-cloud' }}
+  AR_REPO: ${{ vars.AR_REPO }}
   CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE || 'player' }}
-  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID || 'firebase-cloud-491613' }}
+  GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
   GCP_REGION: ${{ vars.GCP_REGION || 'europe-west2' }}
 
 jobs:
   deploy:
+    if: vars.GCP_PROJECT_ID != ''
     name: Build, push and deploy
     permissions:
       contents: read

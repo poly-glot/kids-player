@@ -1,0 +1,47 @@
+concurrency:
+  cancel-in-progress: true
+  group: server-${{ github.ref }}
+
+jobs:
+  panel:
+    name: Control panel tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Run panel tests
+        run: npm test
+        working-directory: server
+    timeout-minutes: 10
+
+  swift:
+    container: swift:6.2-noble
+    name: Swift tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run server tests
+        run: swift test
+        working-directory: server
+    timeout-minutes: 30
+
+name: Server
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/server.yml
+      - server/**
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/server.yml
+      - server/**
+
+permissions:
+  contents: read
