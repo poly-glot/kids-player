@@ -54,7 +54,10 @@ Without `PANEL_PASSWORD` the panel only opens on the computer the server runs on
 | `DATA_DIR` | `server/data` | Where videos and their list are kept. Back up this folder |
 | `MAX_UPLOAD_MB` | 4096 | Largest video accepted |
 | `SECURE_COOKIES` | false | Set to `true` when the panel is served over HTTPS |
-| `UPLOAD_BUCKET` | none | Cloud Storage bucket mounted at `DATA_DIR`. When set, videos go straight to and from it instead of through the server |
+| `UPLOAD_BUCKET` | none | Cloud Storage bucket that keeps the videos and their list instead of `DATA_DIR`. See [Keeping videos in a bucket](#keeping-videos-in-a-bucket) |
+| `GOOGLE_FEDERATION_AUDIENCE` | none | Workload identity provider to sign in to Google through, as `//iam.googleapis.com/projects/…/providers/…`. Set it when the server runs outside Google Cloud |
+| `GOOGLE_FEDERATION_TOKEN_FILE` | none | File with the Kubernetes token to exchange. Required with the audience |
+| `GOOGLE_SIGNER_EMAIL` | none | Service account that signs the links to the videos. Required with the audience |
 
 With Docker, a password is required because the panel cannot tell which computer you are on. Keep it in a file instead of typing it into the command:
 
@@ -68,12 +71,23 @@ docker run -d --name player --restart unless-stopped -p 9330:9330 \
 
 In Docker the panel shows the container's address. Enter your computer's own address in the app instead.
 
+### Keeping videos in a bucket
+
+With `UPLOAD_BUCKET` set, the bucket holds `videos.json`, `media/` and `uploads/`, and the server reaches them through the Cloud Storage API. `DATA_DIR` then only needs to be an empty writable folder with room for the largest upload, because the server copies each new video there to check it.
+
+- **The list in the bucket is the source of truth.** The server reads `videos.json` when it starts and writes it back on every change. It starts with an empty list only when the bucket has no `videos.json`. Any other failure stops it, because its next change would overwrite the real list.
+- **Run one server per bucket.** A second one would overwrite the first one's changes with its own copy of the list.
+- **Clear `uploads/` with a lifecycle rule,** for example after one day. The server removes an upload once it becomes a video, and leaves refused and abandoned ones to the rule.
+- The server's identity needs `roles/storage.objectUser` on the bucket and `roles/iam.serviceAccountTokenCreator` on the service account that signs the links. That service account needs to be able to read the bucket.
+
+On Google Cloud the server signs in as the service account it runs as. On a Kubernetes cluster elsewhere, set the three `GOOGLE_` variables: the server exchanges the projected token for a Google one and uses it directly, so give the two roles to the cluster's federated identity. The bucket needs uniform bucket-level access for that. `.github/workflows/publish-server.yml` publishes an arm64 image to `ghcr.io/poly-glot/kids-player-server`.
+
 ### Running on Cloud Run
 
 The deployment needs these:
 
 - A Cloud Run service built from `server/`, open to the internet because the app signs in with the panel password. Run one instance of it, as sessions and connected phones are kept in memory.
-- A Cloud Storage bucket mounted at `DATA_DIR` and named in `UPLOAD_BUCKET`.
+- A Cloud Storage bucket named in `UPLOAD_BUCKET`.
 - `PANEL_PASSWORD` supplied from Secret Manager.
 - The service account holding `roles/iam.serviceAccountTokenCreator` on itself, to sign links to the videos.
 
@@ -90,7 +104,7 @@ To deploy from GitHub Actions with `.github/workflows/deploy-server.yml`, set th
 
 After that, every push to `main` that touches `server/` builds the image and deploys it.
 
-On Cloud Run the control panel works once you sign in. The iPhone app connects too: enter the site's name, such as `player.example.com`, and the control panel password. The app keeps the password in the iPhone's Keychain. It signs in through the site, then uses the service's own `run.app` address for videos and remote commands, because Firebase Hosting cannot carry WebSockets or long downloads. Cloud Run refuses request and response bodies over 32 MB, so with `UPLOAD_BUCKET` set video bytes never pass through it. The panel sends each video straight to the data bucket and the server then checks it and adds it to the library. The video list the app reads carries a signed link to each file in the bucket, good for one day, and the app fetches it without its session cookie. The panel shows videos through `/api/videos/<id>/preview`, which redirects to the same kind of link. The service account needs `roles/iam.serviceAccountTokenCreator` on itself to sign them. Signing in again is needed after the service has been idle, because sessions are kept in memory.
+On Cloud Run the control panel works once you sign in. The iPhone app connects too: enter the site's name, such as `player.example.com`, and the control panel password. The app keeps the password in the iPhone's Keychain. It signs in through the site, then uses the service's own `run.app` address for videos and remote commands, because Firebase Hosting cannot carry WebSockets or long downloads. Cloud Run refuses request and response bodies over 32 MB, so with `UPLOAD_BUCKET` set video bytes never pass through it. The panel sends each video straight to the bucket and the server then checks it and adds it to the library. The video list the app reads carries a signed link to each file in the bucket, good for one day, and the app fetches it without its session cookie. The panel shows videos through `/api/videos/<id>/preview`, which redirects to the same kind of link. The service account needs `roles/iam.serviceAccountTokenCreator` on itself to sign them. Signing in again is needed after the service has been idle, because sessions are kept in memory.
 
 **Known limit.** Videos download in the background, so they carry on while the iPhone is locked. iOS follows a redirect in a background download before the app can check it. If the server ever redirected a video to another site, that site would receive the session cookie; the app would still refuse the file. The server never redirects the video addresses it gives the app, so this is accepted. Do not add such a redirect. The panel's preview route does redirect, and the app never uses it.
 

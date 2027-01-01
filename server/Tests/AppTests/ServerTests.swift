@@ -146,8 +146,87 @@ struct ServerTests {
         let index = folder.appendingPathComponent("videos.json")
         try Data("broken".utf8).write(to: index)
 
-        #expect(throws: (any Error).self) { try VideoLibrary(directory: folder) { _ in } }
+        await #expect(throws: (any Error).self) { try await VideoLibrary(directory: folder, bucket: nil) { _ in } }
         #expect(try Data(contentsOf: index) == Data("broken".utf8))
+    }
+
+    @Test func bucketListIsEmptyOnlyWhenTheBucketHasNone() async throws {
+        let fresh = try await VideoLibrary(directory: folder, bucket: FakeGoogle().bucket()) { _ in }
+        #expect(await fresh.all.isEmpty)
+
+        for refusal in [HTTPStatus.unauthorized, .forbidden, .serviceUnavailable] {
+            await #expect(throws: Abort.self) {
+                try await VideoLibrary(directory: folder, bucket: FakeGoogle(refusal: refusal).bucket()) { _ in }
+            }
+        }
+    }
+
+    @Test func bucketKeepsVideosAndTheirList() async throws {
+        let (first, second, text) = (UUID(), UUID(), UUID())
+        let long = SampleMP4.make(seconds: 7, payload: 17 * 1024 * 1024)
+        let google = FakeGoogle(objects: [
+            "media/gone.mp4": Data("gone".utf8),
+            "uploads/\(first.uuidString)": long,
+            "uploads/\(second.uuidString)": SampleMP4.make(),
+            "uploads/\(text.uuidString)": Data("not a video at all".utf8),
+            "videos.json": Data(#"[{"duration":1,"id":"old","size":3,"title":"Old"},{"duration":1,"id":"gone","size":4,"title":"Gone"}]"#.utf8),
+        ])
+
+        try await withServer { app in
+            let library = try await VideoLibrary(directory: folder, bucket: google.bucket()) { _ in }
+            let request = Request(application: app, on: app.eventLoopGroup.any())
+            let uploads = VideoUpload(library: library, maximumBytes: Int64(long.count), bucket: google.bucket())
+            let strict = VideoUpload(library: library, maximumBytes: 10, bucket: google.bucket())
+
+            await #expect(throws: Abort.self) { try await strict.finish(first, title: "Big", on: request) }
+            await #expect(throws: Abort.self) { try await uploads.finish(text, title: "Text", on: request) }
+            await #expect(throws: Abort.self) { try await uploads.finish(UUID(), title: "Lost", on: request) }
+
+            async let reef = uploads.finish(first, title: "Reef", on: request)
+            async let dune = uploads.finish(second, title: "Dune", on: request)
+            async let renamed = library.rename("old", to: "Older")
+            async let deleted: Void = library.delete("gone")
+            _ = try await (dune, renamed, deleted)
+
+            let added = try await reef
+            #expect(added.duration == 7)
+            #expect(google.objects[VideoLibrary.mediaObject(for: added)] == long)
+            #expect(google.objects["uploads/\(first.uuidString)"] == nil)
+            #expect(google.objects["media/gone.mp4"] == nil)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: folder.appendingPathComponent("checks").path).isEmpty)
+
+            let stored = try await VideoLibrary(directory: folder, bucket: google.bucket()) { _ in }
+            #expect(await Set(stored.all.map(\.title)) == ["Dune", "Older", "Reef"])
+        }
+    }
+
+    @Test func clusterTokenIsExchangedAndKeptUntilItRunsOut() async throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("token")
+        let federation = GoogleFederation(audience: "//iam.example/pool", signerEmail: "signer@example.com", tokenFile: file.path)
+        let (lasting, brief) = (FakeGoogle(), FakeGoogle(tokenLifetime: 60))
+        let cached = lasting.bucket(federation: federation).identity
+        let expiring = brief.bucket(federation: federation).identity
+
+        for subject in ["first", "second"] {
+            try Data("\(subject)\n".utf8).write(to: file)
+            #expect(try await cached.token() == "fake-token")
+            #expect(try await expiring.token() == "fake-token")
+        }
+
+        let sent = try brief.tokenRequests.map { try $0.content.decode([String: String].self) }
+        #expect(lasting.tokenRequests.count == 1)
+        #expect(sent.map { $0["subject_token"] } == ["first", "second"])
+        #expect(brief.tokenRequests[0].url.string == "https://sts.googleapis.com/v1/token")
+        #expect(sent[0] == [
+            "audience": "//iam.example/pool",
+            "grant_type": "urn:ietf:params:oauth:grant-type:token-exchange",
+            "requested_token_type": "urn:ietf:params:oauth:token-type:access_token",
+            "scope": "https://www.googleapis.com/auth/cloud-platform",
+            "subject_token": "first",
+            "subject_token_type": "urn:ietf:params:oauth:token-type:jwt",
+        ])
+        #expect(try await cached.email() == "signer@example.com")
     }
 
     @Test func withoutPasswordOnlyThisComputerMayUseThePanel() async throws {

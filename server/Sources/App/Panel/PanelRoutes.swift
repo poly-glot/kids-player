@@ -124,7 +124,7 @@ struct PanelRoutes: RouteCollection {
             return try await request.fileio.asyncStreamFile(at: file.path, mediaType: .init(type: "video", subType: "mp4"))
         }
 
-        let url = try await bucket.downloadURL(for: "\(VideoLibrary.mediaFolder)/\(filename)", on: request)
+        let url = try await bucket.downloadURL(for: "\(VideoLibrary.mediaFolder)/\(filename)")
 
         return request.redirect(to: url)
     }

@@ -41,14 +41,13 @@ struct PhoneFacingRoutes: RouteCollection {
         let videos = await library.all
         guard let bucket else { return videos.map { PhoneVideo($0, url: "/\(VideoLibrary.mediaFolder)/\($0.filename)") } }
 
-        let objects = videos.map { "\(VideoLibrary.mediaFolder)/\($0.filename)" }
-        let urls = try await bucket.downloadURLs(for: objects, on: request)
+        let urls = try await bucket.downloadURLs(for: videos.map(VideoLibrary.mediaObject))
 
         return zip(videos, urls).map { PhoneVideo($0, url: $1) }
     }
 
     @Sendable private func media(_ request: Request) async throws -> Response {
-        guard let filename = request.parameters.get("file"), let file = await library.file(named: filename) else {
+        guard bucket == nil, let filename = request.parameters.get("file"), let file = await library.file(named: filename) else {
             throw Abort(.notFound)
         }
 

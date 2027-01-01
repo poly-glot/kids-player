@@ -8,11 +8,12 @@ public func configure(_ app: Application, settings: Settings) async throws {
     app.http.server.configuration.shutdownTimeout = .seconds(3)
 
     let panels = PanelHub()
-    let library = try VideoLibrary(directory: settings.dataDirectory, publish: panels.send)
+    let identity = GoogleIdentity(federation: settings.federation, client: app.client, logger: app.logger)
+    let bucket = settings.bucket.map { Bucket(name: $0, identity: identity, client: app.client, logger: app.logger) }
+    let library = try await VideoLibrary(directory: settings.dataDirectory, bucket: bucket, publish: panels.send)
     let sockets = OpenSockets()
     let phones = PhoneRegistry(replyTimeout: settings.phoneReplyTimeout, publish: panels.send)
     let sessions = PanelSessions(usesSecureCookies: settings.usesSecureCookies)
-    let bucket = settings.bucket.map(Bucket.init)
 
     app.middleware = Middlewares()
     app.middleware.use(SecurityHeaders())
