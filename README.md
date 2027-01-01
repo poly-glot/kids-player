@@ -91,18 +91,7 @@ The deployment needs these:
 - `PANEL_PASSWORD` supplied from Secret Manager.
 - The service account holding `roles/iam.serviceAccountTokenCreator` on itself, to sign links to the videos.
 
-To deploy from GitHub Actions with `.github/workflows/deploy-server.yml`, set these on your repository:
-
-| Name | Kind | Meaning |
-| --- | --- | --- |
-| `WIF_PROVIDER` | secret | Workload Identity Federation provider the workflow signs in with |
-| `GCP_SA_EMAIL` | secret | Service account the workflow signs in as |
-| `GCP_PROJECT_ID` | variable | Your project. The workflow skips itself when this is unset |
-| `AR_REPO` | variable | Artifact Registry repository for the image |
-| `CLOUD_RUN_SERVICE` | variable, optional | Service name, `player` by default |
-| `GCP_REGION` | variable, optional | Region, `europe-west2` by default |
-
-After that, every push to `main` that touches `server/` builds the image and deploys it.
+Build the image from `server/` yourself to deploy it there. The image that `.github/workflows/publish-server.yml` publishes to `ghcr.io/poly-glot/kids-player-server` is arm64 only, which Cloud Run does not run.
 
 On Cloud Run the control panel works once you sign in. The iPhone app connects too: enter the site's name, such as `player.example.com`, and the control panel password. The app keeps the password in the iPhone's Keychain. It signs in through the site, then uses the service's own `run.app` address for videos and remote commands, because Firebase Hosting cannot carry WebSockets or long downloads. Cloud Run refuses request and response bodies over 32 MB, so with `UPLOAD_BUCKET` set video bytes never pass through it. The panel sends each video straight to the bucket and the server then checks it and adds it to the library. The video list the app reads carries a signed link to each file in the bucket, good for one day, and the app fetches it without its session cookie. The panel shows videos through `/api/videos/<id>/preview`, which redirects to the same kind of link. The service account needs `roles/iam.serviceAccountTokenCreator` on itself to sign them. Signing in again is needed after the service has been idle, because sessions are kept in memory.
 
