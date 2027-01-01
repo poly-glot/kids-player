@@ -4,8 +4,13 @@ actor VideoLibrary {
     static let mediaFolder = "media"
     static let uploadsFolder = "uploads"
 
-    private var videos: [Video]
+    private static let checksFolder = "checks"
+    private static let indexName = "videos.json"
 
+    private var videos: [Video] = []
+    private var lastUpdate: Task<Void, Never>?
+
+    private let bucket: Bucket?
     private let indexURL: URL
     private let mediaDirectory: URL
     private let uploadsDirectory: URL
@@ -13,24 +18,30 @@ actor VideoLibrary {
 
     var all: [Video] { videos }
 
-    init(directory: URL, publish: @escaping @Sendable (PanelEvent) -> Void) throws {
+    init(directory: URL, bucket: Bucket?, publish: @escaping @Sendable (PanelEvent) -> Void) async throws {
+        self.bucket = bucket
         self.publish = publish
-        indexURL = directory.appendingPathComponent("videos.json")
+        indexURL = directory.appendingPathComponent(Self.indexName)
         mediaDirectory = directory.appendingPathComponent(Self.mediaFolder, isDirectory: true)
-        uploadsDirectory = directory.appendingPathComponent(Self.uploadsFolder, isDirectory: true)
+        uploadsDirectory = directory.appendingPathComponent(bucket == nil ? Self.uploadsFolder : Self.checksFolder, isDirectory: true)
 
         let files = FileManager.default
         try? files.removeItem(at: uploadsDirectory)
         try files.createDirectory(at: mediaDirectory, withIntermediateDirectories: true)
         try files.createDirectory(at: uploadsDirectory, withIntermediateDirectories: true)
 
-        guard files.fileExists(atPath: indexURL.path) else {
-            videos = []
-            return
-        }
+        guard let index = try await storedIndex() else { return }
 
-        videos = try JSONDecoder().decode([Video].self, from: Data(contentsOf: indexURL))
+        videos = try JSONDecoder().decode([Video].self, from: index)
         publish(.videos(videos))
+    }
+
+    static func uploadObject(for id: UUID) -> String {
+        "\(uploadsFolder)/\(id.uuidString)"
+    }
+
+    static func mediaObject(for video: Video) -> String {
+        "\(mediaFolder)/\(video.filename)"
     }
 
     nonisolated func uploadURL(for id: UUID) -> URL {
@@ -41,44 +52,56 @@ actor VideoLibrary {
         videos.first { $0.filename == filename }.map(mediaURL)
     }
 
-    func add(_ upload: URL, title: String, duration: Double, size: Int64) throws -> Video {
+    func add(_ upload: UUID, title: String, duration: Double, size: Int64) async throws -> Video {
         let video = Video(id: Video.makeID(title: title), title: title, duration: duration, size: size)
-        let destination = mediaURL(for: video)
-        try FileManager.default.moveItem(at: upload, to: destination)
+        try await keep(upload, as: video)
 
         do {
-            try replace(with: videos + [video])
+            try await update { $0.append(video) }
         } catch {
-            try? FileManager.default.removeItem(at: destination)
+            try? await removeMedia(of: video)
             throw error
         }
 
         return video
     }
 
-    func rename(_ id: String, to title: String) throws -> Video {
-        let index = try index(of: id)
-        var changed = videos
-        changed[index].title = title
-        try replace(with: changed)
+    func rename(_ id: String, to title: String) async throws -> Video {
+        try await update { videos in
+            let index = try Self.index(of: id, in: videos)
+            videos[index].title = title
 
-        return changed[index]
+            return videos[index]
+        }
     }
 
-    func delete(_ id: String) throws {
-        let index = try index(of: id)
-        var remaining = videos
-        let removed = remaining.remove(at: index)
-        try replace(with: remaining)
+    func delete(_ id: String) async throws {
+        let removed = try await update { videos in
+            videos.remove(at: try Self.index(of: id, in: videos))
+        }
 
-        try? FileManager.default.removeItem(at: mediaURL(for: removed))
+        try? await removeMedia(of: removed)
     }
 
     private func mediaURL(for video: Video) -> URL {
         mediaDirectory.appendingPathComponent(video.filename)
     }
 
-    private func index(of id: String) throws -> Int {
+    private func keep(_ upload: UUID, as video: Video) async throws {
+        guard let bucket else {
+            return try FileManager.default.moveItem(at: uploadURL(for: upload), to: mediaURL(for: video))
+        }
+
+        try await bucket.move(Self.uploadObject(for: upload), to: Self.mediaObject(for: video))
+    }
+
+    private func removeMedia(of video: Video) async throws {
+        guard let bucket else { return try FileManager.default.removeItem(at: mediaURL(for: video)) }
+
+        try await bucket.delete(Self.mediaObject(for: video))
+    }
+
+    private static func index(of id: String, in videos: [Video]) throws -> Int {
         guard let index = videos.firstIndex(where: { $0.id == id }) else {
             throw Abort(.notFound, reason: "That video is no longer on the server.")
         }
@@ -86,9 +109,36 @@ actor VideoLibrary {
         return index
     }
 
-    private func replace(with changed: [Video]) throws {
-        try JSONEncoder().encode(changed).write(to: indexURL, options: .atomic)
-        videos = changed
-        publish(.videos(videos))
+    private func storedIndex() async throws -> Data? {
+        if let bucket { return try await bucket.contents(of: Self.indexName) }
+        guard FileManager.default.fileExists(atPath: indexURL.path) else { return nil }
+
+        return try Data(contentsOf: indexURL)
+    }
+
+    private func store(_ index: Data) async throws {
+        guard let bucket else { return try index.write(to: indexURL, options: .atomic) }
+
+        try await bucket.store(index, as: Self.indexName)
+    }
+
+    private func update<Outcome: Sendable>(
+        _ change: @escaping @Sendable (inout [Video]) throws -> Outcome
+    ) async throws -> Outcome {
+        let previous = lastUpdate
+        let update = Task {
+            await previous?.value
+
+            var changed = videos
+            let outcome = try change(&changed)
+            try await store(JSONEncoder().encode(changed))
+            videos = changed
+            publish(.videos(videos))
+
+            return outcome
+        }
+        lastUpdate = Task { _ = await update.result }
+
+        return try await update.value
     }
 }
